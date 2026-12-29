@@ -5,6 +5,8 @@ on:
   release:
     types: [published, edited]
   workflow_dispatch:
+  schedule:
+    - cron: "23 */3 * * *"
 permissions:
   contents: read
   pages: write
@@ -13,14 +15,64 @@ concurrency:
   group: pog-finder-pages
   cancel-in-progress: false
 jobs:
-  build:
+  dispatch-release:
+    if: github.event_name == 'release' && github.event.release.tag_name == 'planograms'
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Request deployment on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run planograms-pages.yml --ref main
+  build:
+    if: github.event_name != 'release' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
       - uses: actions/configure-pages@v5
+      - name: Check planogram release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/planograms" > /tmp/pog-assets.json
+          python - <<'PYCODE'
+          import json, os, time, urllib.request
+          release = json.load(open('/tmp/pog-assets.json'))
+          assert not release['draft'], 'Publish the planograms release first'
+          assets = {a['name']: a for a in release['assets']}
+          for kind in ('inline', 'planner'):
+              assert kind + '.pdf' in assets and assets[kind + '.pdf']['state'] == 'uploaded', f'Missing {kind}.pdf'
+          changed = True
+          if os.environ['GITHUB_EVENT_NAME'] == 'schedule':
+              try:
+                  url = 'https://dorkzdotnet.github.io/POG-Finder-Universal/planograms/manifest.json?check=' + str(time.time_ns())
+                  with urllib.request.urlopen(url, timeout=20) as response:
+                      live = json.load(response)
+                  def matches(kind):
+                      a = assets[kind + '.pdf']
+                      f = live['files'][kind]
+                      digest = a.get('digest')
+                      equal = digest == 'sha256:' + f['sha256'] if digest else (
+                          a['id'] == f.get('asset_id') and a['updated_at'] == f.get('asset_updated_at'))
+                      return a['size'] == f['size'] and equal
+                  changed = not (live['version'] == 1 and all(matches(k) for k in ('inline', 'planner')))
+              except Exception as e:
+                  print('Could not compare published manifest; rebuild safely:', e)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print('changed=' + str(changed).lower(), file=output)
+          print('Release needs publication:', changed)
+          PYCODE
       - name: Prepare site and release PDFs
+        if: steps.check.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -34,6 +86,7 @@ jobs:
           import hashlib, json, pathlib
           root = pathlib.Path('_site/planograms')
           result = {'version': 1, 'files': {}}
+          assets = {a['name']: a for a in json.load(open('/tmp/pog-assets.json'))['assets']}
           for kind in ('inline', 'planner'):
               path = root / (kind + '.pdf')
               size = path.stat().st_size
@@ -46,7 +99,11 @@ jobs:
                   f.seek(0)
                   for block in iter(lambda: f.read(1024 * 1024), b''):
                       h.update(block)
-              result['files'][kind] = {'size': size, 'sha256': h.hexdigest()}
+              asset = assets[kind + '.pdf']
+              digest = h.hexdigest()
+              if size != asset['size'] or (asset.get('digest') and asset['digest'] != 'sha256:' + digest):
+                  raise ValueError(f'Release asset changed during download: {path}')
+              result['files'][kind] = {'size': size, 'sha256': digest, 'asset_id': asset['id'], 'asset_updated_at': asset['updated_at']}
           (root / 'manifest.json').write_text(json.dumps(result, separators=(',', ':')) + '\n')
           print(json.dumps(result, indent=2))
           PY
@@ -55,9 +112,11 @@ jobs:
             exit 1
           fi
       - uses: actions/upload-pages-artifact@v4
+        if: steps.check.outputs.changed == 'true'
         with:
           path: _site
   deploy:
+    if: needs.build.outputs.changed == 'true'
     runs-on: ubuntu-latest
     needs: build
     environment:

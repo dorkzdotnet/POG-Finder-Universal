@@ -43,12 +43,12 @@ body.midnight{--bg:#0b1427;--card:#142440;--violet:#172c4c;--outline:#2a4160;--h
 <div class="controls" id="tools" hidden><span class="location" id="location"></span><button id="spot" aria-label="Toggle spotlight">◉</button><button id="minus" class="zoom" aria-label="Zoom out">−</button><button id="plus" class="zoom" aria-label="Zoom in">+</button><button id="fit">Fit</button><button id="whole">Page</button></div></section>
 </main>
 <div class="progress" id="progressbox" hidden><span id="progress-text"></span><progress id="progress" max="100" value="0"></progress><button id="cancel-import">Cancel import</button></div>
-<form class="scanbar" id="scan-form"><input id="scan" inputmode="none" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Ready to scan" aria-label="Barcode"><button type="button" id="type">Type</button><button type="button" id="camera">Camera</button></form><div class="footer" id="status" role="status">Universal Edition v1.10 · Local processing</div>
+<form class="scanbar" id="scan-form"><input id="scan" inputmode="none" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Ready to scan" aria-label="Barcode"><button type="button" id="type">Type</button><button type="button" id="camera">Camera</button></form><div class="footer" id="status" role="status">Universal Edition v1.11 · Local processing</div>
 </div>
 <input type="file" id="pdf-file" accept="application/pdf,.pdf" hidden><input type="file" id="index-file" accept=".json,application/json" hidden><input type="file" id="photo" accept="image/*" capture="environment" hidden>
-<div class="modal" id="settings-modal" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-heading"><div class="dialog-head"><h2 id="settings-heading">Settings</h2><button type="button" class="dialog-close" data-close="settings-modal" aria-label="Close settings">×</button></div><div class="dialog-body"><p>Universal Edition v1.10</p>
+<div class="modal" id="settings-modal" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-heading"><div class="dialog-head"><h2 id="settings-heading">Settings</h2><button type="button" class="dialog-close" data-close="settings-modal" aria-label="Close settings">×</button></div><div class="dialog-body"><p>Universal Edition v1.11</p>
 <div class="stack"><button class="primary" id="check-online">Check for online POG updates</button><small>Download current inline and planner PDFs over HTTPS. Saved copies work offline.</small><div class="source"><strong>Inline planograms</strong><small id="inline-info"></small><button data-import="inline">Choose inline PDF</button></div><div class="source"><strong>Planner planograms</strong><small id="planner-info"></small><button data-import="planner">Choose planner PDF</button></div></div>
-<h3>Appearance</h3><label>Arcade theme <input id="arcade-setting" type="checkbox" checked></label><label>RGB animation & falling pixels <input id="motion-setting" type="checkbox" checked></label><label>Planogram spotlight <select id="spot-setting"><option value="classic">Classic</option><option value="negative">Negative</option><option value="off">Off</option></select></label>
+<h3>Appearance</h3><label>Arcade theme <input id="arcade-setting" type="checkbox" checked></label><label>RGB animation & falling pixels <input id="motion-setting" type="checkbox" checked></label><label>Planogram spotlight <select id="spot-setting"><option value="classic">Classic</option><option value="negative">Negative</option><option value="neon">Neon</option><option value="off">Off</option></select></label>
 <h3>Local storage</h3><p id="storage-info">Checking saved planograms…</p><div class="stack"><button id="rebuild-index">Rebuild saved indexes</button><button id="export-index">Export product index</button><button id="import-index">Import product index</button><button id="clear-storage">Clear saved PDFs and indexes</button></div>
 <p>On iPhone and iPad, open an approved HTTPS-hosted copy in Safari if Files only previews this HTML. Full-screen view has an in-page fallback. Use a barcode photo if live camera access is blocked. Wait until each PDF says Saved on device before closing the app. Browser storage can still be deleted by iOS or by clearing website data; keep your original PDFs. Safari and a home-screen web app may have separate storage.</p><button id="licenses" class="linkbtn">Third-party licenses</button><div class="actions"><button class="primary" data-close="settings-modal">Done</button></div></div></div></div>
 <div class="modal" id="detail-modal" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="detail-title"><div class="dialog-head"><h2 id="detail-title">Planogram details</h2><button type="button" class="dialog-close" data-close="detail-modal" aria-label="Close planogram details">×</button></div><div class="dialog-body"><p id="detail-body" style="white-space:pre-wrap"></p><div class="actions"><button data-close="detail-modal">Close</button></div></div></div></div>
@@ -384,7 +384,7 @@ const PARSER_REVISION=2;
 const state={inline:null,planner:null,results:[],kind:'inline',selected:0,whole:false,raw:'',busy:false,cancel:false,full:false,lastHit:null,renderSeq:0,manual:false};
 let prefs={arcade:true,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,spot:true,spotStyle:"classic"};
 try{prefs={...prefs,...JSON.parse(localStorage.getItem('pog-universal-settings-v1')||'{}')}}catch{}
-if(prefs.spotStyle!=='negative')prefs.spotStyle='classic';
+if(!['classic','negative','neon'].includes(prefs.spotStyle))prefs.spotStyle='classic';
 const storage={available:false,error:'Checking saved planograms…'};
 const localStore=new PogLocalStore.LocalStore({fingerprint});
 let pdf=null,pdfModulePromise=null,assetMap=null,workerURL=null,libURL=null,renderTask=null,renderDoc=null,renderKind=null,renderDocFile=null,renderSerial=Promise.resolve();
@@ -406,7 +406,7 @@ function source(kind,record){return {...record,kind,map:Pog.makeMap(record.hits|
 async function restore(){state.busy=true;$('scan').disabled=true;show('progressbox');show('cancel-import',false);say('progress-text','Restoring saved planograms…');$('progress').removeAttribute('value');let restored=0,indexOnly=0,restoreProblem='';
  try{await localStore.init();for(const kind of ['inline','planner']){say('progress-text','Restoring '+kind+' planogram…');try{const v=await localStore.load(kind);if(!v)continue;state[kind]=source(kind,v);if(v.needsMigration){say('progress-text','Upgrading saved '+kind+' PDF…');await cache(state[kind])}if(state[kind].fileStored)restored++;else indexOnly++;if(v.restoreError)restoreProblem=v.restoreError}catch(e){restoreProblem=String(e?.message||e)}}}
  catch(e){restoreProblem=String(e?.message||e)}
- finally{state.busy=false;$('scan').disabled=false;show('progressbox',false);show('cancel-import');$('progress').value=0;storageSummary(restored?restored+' saved PDF'+(restored===1?'':'s')+' restored.'+(indexOnly?' '+indexOnly+' needs reselecting.':''):indexOnly?'Saved index found; reselect PDF to restore the diagram.':restoreProblem?'Could not restore saved data: '+restoreProblem:localStore.errors.length&&!localStore.available?localStore.errors.join(' · '):'');updateSources();emptyView('Scan a barcode',state.inline||state.planner?'Scan a product, or import the other PDF.':'Import your store’s two planogram PDFs to get started. All processing happens here on your device.');say('status',restored?'Restored '+restored+' saved PDF'+(restored===1?'':'s')+' · Ready to scan':indexOnly?'Saved index found · Reselect PDF':'Universal Edition v1.8 · Local processing');ready();if(['inline','planner'].some(k=>state[k]&&(state[k].parserRevision||0)<PARSER_REVISION))notice('Planogram index update','A new parser recognizes vertically wrapped location labels. Open Settings → Rebuild saved indexes to update your diagrams without choosing your PDFs again. If a PDF is missing from storage, select it again.')}
+ finally{state.busy=false;$('scan').disabled=false;show('progressbox',false);show('cancel-import');$('progress').value=0;storageSummary(restored?restored+' saved PDF'+(restored===1?'':'s')+' restored.'+(indexOnly?' '+indexOnly+' needs reselecting.':''):indexOnly?'Saved index found; reselect PDF to restore the diagram.':restoreProblem?'Could not restore saved data: '+restoreProblem:localStore.errors.length&&!localStore.available?localStore.errors.join(' · '):'');updateSources();emptyView('Scan a barcode',state.inline||state.planner?'Scan a product, or import the other PDF.':'Import your store’s two planogram PDFs to get started. All processing happens here on your device.');say('status',restored?'Restored '+restored+' saved PDF'+(restored===1?'':'s')+' · Ready to scan':indexOnly?'Saved index found · Reselect PDF':'Universal Edition v1.11 · Local processing');ready();if(['inline','planner'].some(k=>state[k]&&(state[k].parserRevision||0)<PARSER_REVISION))notice('Planogram index update','A new parser recognizes vertically wrapped location labels. Open Settings → Rebuild saved indexes to update your diagrams without choosing your PDFs again. If a PDF is missing from storage, select it again.')}
 }
 function describe(src){if(!src)return 'Not imported';return src.name+' · '+src.pages+' pages · '+src.hits.length.toLocaleString()+' placements · '+(src.fileStored?'Saved on device':src.file?'This session only — not saved':'PDF needs reselecting')+((src.parserRevision||0)<PARSER_REVISION?' · Index update available':'')}
 function updateSources(){for(const k of ['inline','planner'])say(k+'-info',describe(state[k]));say('sources-summary',['inline','planner'].map(k=>(k==='inline'?'Inline: ':'Planner: ')+(state[k]?.hits.length.toLocaleString()||'Not imported')).join(' · '));say('empty-sources',['inline','planner'].map(k=>(k==='inline'?'Inline: ':'Planner: ')+(state[k]?.hits.length.toLocaleString()||'Not imported')).join(' · '));say('storage-info',storage.error);const imports=$('empty-import');imports.hidden=!!(state.inline?.file&&state.planner?.file);for(const k of ['inline','planner']){const b=imports.querySelector('[data-import="'+k+'"]');b.hidden=!!state[k]?.file}}
@@ -463,7 +463,7 @@ async function checkOnline(){if(state.busy)return;remoteStart('Checking for onli
 }
 async function rebuildSaved(){if(state.busy)return;const entries=['inline','planner'].filter(k=>state[k]?.file);if(!entries.length){notice('PDF needed','Select at least one planogram PDF first.');return}modal('settings-modal',false);for(const k of entries){if(!await importPdf(state[k].file,k,true))return}if(['inline','planner'].some(k=>state[k]&&!state[k].file))notice('Indexes rebuilt','Saved PDFs were reindexed. Select any missing PDF again to update its index.');else say('status','Saved indexes rebuilt · Ready to scan')
 }
-function emptyView(title,body){pageReady=false;hideNegative();state.lastHit=null;show('page',false);show('side',false);show('tools',false);show('view-msg',false);show('empty');say('empty-title',title);say('empty-copy',body);$('main').style.gridTemplateColumns='minmax(0,1fr)';$('viewer').classList.remove('light');updateSources();layout();drawFrame(performance.now(),true)}
+function emptyView(title,body){pageReady=false;hideNegative();clearNeonPage();state.lastHit=null;show('page',false);show('side',false);show('tools',false);show('view-msg',false);show('empty');say('empty-title',title);say('empty-copy',body);$('main').style.gridTemplateColumns='minmax(0,1fr)';$('viewer').classList.remove('light');updateSources();layout();drawFrame(performance.now(),true)}
 function current(){return state.results.filter(h=>h.kind===state.kind)}
 function getHit(){return current()[state.selected]}
 function submit(value,format=''){if(state.busy)return;const raw=String(value??'').trim();if(!raw)return;$('scan').value='';manualInput=false;state.raw=raw;exitFull();if(!Pog.keysFromScan(raw,format).length){say('status','Enter a full 8–14 digit barcode');ready();return}
@@ -475,7 +475,7 @@ function pickKind(k){if(!state.results.some(h=>h.kind===k)){say('status','No '+k
 function display(){const list=current();if(!list.length)return;state.selected=Math.max(0,Math.min(state.selected,list.length-1));const h=list[state.selected];state.lastHit=h;show('empty',false);show('side');show('tools');$('main').style.gridTemplateColumns='';
  say('code',h.code);say('kind',h.kind.toUpperCase()+' · '+(h.month||'Date not listed'));say('segment',h.segment?(h.segment.includes(' of ')?'Segment '+h.segment:h.segment):'Segment not specified');say('product',h.name);say('pogname',h.pog+' · DBKey '+h.dbkey);say('sku','SKU '+h.sku);const website=$('website');if(/^\d{7}$/.test(h.sku)){website.href='https://www.petsmart.ca/'+h.sku+'.html';website.hidden=false}else website.hidden=true;
  for(const k of ['inline','planner']){const el=$(k+'-tab');el.textContent=(k==='inline'?'Inline':'Planner')+' ('+state.results.filter(z=>z.kind===k).length+')';el.classList.toggle('active',state.kind===k);el.setAttribute('aria-selected',String(state.kind===k))}
- show('nav',list.length>1);say('choose','Location '+(state.selected+1)+' of '+list.length+' · Choose ▾\n'+[...new Set(list.map(z=>z.month||'Date not listed'))].join(' · '));say('location',(h.locations.length===1?'Location ':'Locations ')+h.locations.join(', ')+(h.marks.length?'':' · Table only'));say('status',h.note||'Barcode '+state.raw+' · Scan next item');$('whole').classList.toggle('active',state.whole);pageReady=false;hideNegative();show('page',false);show('view-msg');say('view-msg','Rendering planogram…');updateSpot();renderSelected(h,state.whole);layout();
+ show('nav',list.length>1);say('choose','Location '+(state.selected+1)+' of '+list.length+' · Choose ▾\n'+[...new Set(list.map(z=>z.month||'Date not listed'))].join(' · '));say('location',(h.locations.length===1?'Location ':'Locations ')+h.locations.join(', ')+(h.marks.length?'':' · Table only'));say('status',h.note||'Barcode '+state.raw+' · Scan next item');$('whole').classList.toggle('active',state.whole);pageReady=false;hideNegative();clearNeonPage();show('page',false);show('view-msg');say('view-msg','Rendering planogram…');updateSpot();renderSelected(h,state.whole);layout();
 }
 function changeLoc(n){const c=current();if(c.length){state.selected=(state.selected+n+c.length)%c.length;state.whole=false;display()}}
 async function renderSelected(h,whole){const seq=++state.renderSeq;if(renderTask)renderTask.cancel();
@@ -492,7 +492,7 @@ async function renderSelected(h,whole){const seq=++state.renderSeq;if(renderTask
  await renderSerial;
 }
 function spotAvailable(){return pageReady&&!state.whole&&spotSize.length>0}
-function updateSpot(){const available=spotAvailable(),on=available&&prefs.spot;for(const id of ['spot','full-spot']){const b=$(id);b.disabled=!available;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on))}say('spot',on?'◉':'◎');say('full-spot',!available?'Spotlight unavailable':on?(prefs.spotStyle==='negative'?'Negative on':'Spotlight on'):'Spotlight off');$('spot').setAttribute('aria-label',!available?'Spotlight unavailable':on?(prefs.spotStyle==='negative'?'Negative spotlight on':'Classic spotlight on'):'Spotlight off');$('viewer').classList.toggle('light',pageReady&&!on);$('spot-setting').value=prefs.spot?prefs.spotStyle:'off'}
+function updateSpot(){const available=spotAvailable(),on=available&&prefs.spot;for(const id of ['spot','full-spot']){const b=$(id);b.disabled=!available;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on))}say('spot',on?'◉':'◎');say('full-spot',!available?'Spotlight unavailable':on?(prefs.spotStyle==='neon'?'Neon on':prefs.spotStyle==='negative'?'Negative on':'Spotlight on'):'Spotlight off');$('spot').setAttribute('aria-label',!available?'Spotlight unavailable':on?(prefs.spotStyle==='neon'?'Neon spotlight on':prefs.spotStyle==='negative'?'Negative spotlight on':'Classic spotlight on'):'Spotlight off');$('viewer').classList.toggle('light',pageReady&&!on);$('spot-setting').value=prefs.spot?prefs.spotStyle:'off'}
 function toggleSpot(){if(!spotAvailable())return;prefs.spot=!prefs.spot;savePrefs();updateSpot();drawFrame(performance.now(),true);ready()}
 function base(){const can=$('page');return Math.min(viewWidth/Math.max(1,can.width),viewHeight/Math.max(1,can.height))}
 function clampPan(){const can=$('page'),s=base()*zoom,mx=Math.max(0,(can.width*s-viewWidth)/2),my=Math.max(0,(can.height*s-viewHeight)/2);offsetX=Math.max(-mx,Math.min(mx,offsetX));offsetY=Math.max(-my,Math.min(my,offsetY))}
@@ -519,11 +519,66 @@ function drawNegativeSpot(x,y,w,h,s,p,anim){
  ctx.fillStyle='#fff';ctx.fillRect(x,y,w,h);ctx.globalCompositeOperation='source-over';
  paintSpotlightHoles(ctx,x,y,w,h,s,p,anim);ctx.restore();
 }
+// Neon darkens neutral brightness without swapping the hue of colourful products.
+function neonShift(r,g,b){
+ const chroma=Math.max(r,g,b)-Math.min(r,g,b);
+ if(chroma>=48)return 0;
+ const t=Math.max(0,(chroma-12)/36),neutral=1-t*t*(3-2*t);
+ return Math.round((255-2*(r+g+b)/3)*neutral);
+}
+let neonDarkPage=null,neonAttempted=false;
+function clearNeonPage(){
+ if(neonDarkPage){neonDarkPage.width=neonDarkPage.height=1;neonDarkPage=null}
+ neonAttempted=false;
+}
+// Cache only the current cropped page. Chunked readback keeps allocation small
+// and conversion runs once, never during the animation or zoom.
+function getNeonPage(){
+ if(neonAttempted)return neonDarkPage;
+ neonAttempted=true;let dark=null;
+ try{
+  const page=$('page');dark=document.createElement('canvas');dark.width=page.width;dark.height=page.height;
+  const ctx=dark.getContext('2d',{willReadFrequently:true});ctx.drawImage(page,0,0);
+  for(let y=0;y<dark.height;y+=64){
+   const h=Math.min(64,dark.height-y),tile=ctx.getImageData(0,y,dark.width,h),a=tile.data;
+   for(let i=0;i<a.length;i+=4){
+    const r=a[i],g=a[i+1],b=a[i+2],shift=neonShift(r,g,b);
+    if(!shift)continue;
+    // Uint8ClampedArray clamps without creating an array for every pixel.
+    a[i]=r+shift;a[i+1]=g+shift;a[i+2]=b+shift;
+   }
+   ctx.putImageData(tile,0,y);
+  }
+  neonDarkPage=dark;
+ }catch(e){if(dark)dark.width=dark.height=1;console.warn('Neon unavailable for this page; using Classic.',e)}
+ return neonDarkPage;
+}
+function drawNeonSpot(x,y,w,h,s,p,anim,c){
+ const dark=getNeonPage();if(!dark)return false;
+ const n=$('negative'),marks=$('marks'),mask=marks.getContext('2d');
+ if(n.width!==marks.width||n.height!==marks.height){n.width=marks.width;n.height=marks.height}
+ n.classList.toggle('fallback',true);n.hidden=false;
+ const ctx=n.getContext('2d');ctx.setTransform(drawScale,0,0,drawScale,0,0);ctx.clearRect(0,0,viewWidth,viewHeight);
+ ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
+ // The lamp multiplies the original pixels by the ring's hue, with a
+ // little ambient light so even complementary packaging can be read.
+ ctx.drawImage($('page'),x,y,w,h);ctx.globalCompositeOperation='multiply';
+ ctx.fillStyle=rgb(c.map(v=>Math.round(255*.15+.85*v)));ctx.fillRect(x,y,w,h);
+ // Use the existing marker canvas as scratch space, then clear it before
+ // drawing the ring. Remove the surroundings and lay the dark page behind.
+ mask.save();mask.fillStyle='#fff';mask.fillRect(0,0,viewWidth,viewHeight);
+ paintSpotlightHoles(mask,x,y,w,h,s,p,anim);mask.restore();
+ ctx.globalCompositeOperation='destination-out';ctx.drawImage(marks,0,0,viewWidth,viewHeight);
+ ctx.globalCompositeOperation='destination-over';ctx.drawImage(dark,x,y,w,h);
+ ctx.restore();mask.clearRect(0,0,viewWidth,viewHeight);
+ return true;
+}
 function animateMarkers(ms){const canvas=$('marks'),ctx=canvas.getContext('2d');ctx.setTransform(drawScale,0,0,drawScale,0,0);ctx.clearRect(0,0,viewWidth,viewHeight);if(!pageReady){hideNegative();return}
  const anim=prefs.arcade&&prefs.motion,p=anim?ms%12000/12000*Math.PI*2:0,c=anim?rgbAt(ms):[255,59,66],color=rgb(c);const {x,y,w,h,s}=rect;
  const spotOn=prefs.spot&&spotAvailable(),negative=spotOn&&prefs.spotStyle==='negative';
- if(negative)drawNegativeSpot(x,y,w,h,s,p,anim);else hideNegative();
- if(spotOn){
+ const neon=spotOn&&prefs.spotStyle==='neon'&&drawNeonSpot(x,y,w,h,s,p,anim,c);
+ if(negative)drawNegativeSpot(x,y,w,h,s,p,anim);else if(!neon)hideNegative();
+ if(spotOn&&!neon){
  ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
  if(!negative){
  ctx.fillStyle='rgba(8,11,22,.61)';ctx.fillRect(x,y,w,h);
@@ -607,7 +662,7 @@ document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',
 document.querySelectorAll('[data-import]').forEach(b=>b.addEventListener('click',()=>chooseFile(b.dataset.import)));
 $('pdf-file').addEventListener('change',()=>importPdf($('pdf-file').files[0],importKind));button('cancel-import',()=>{state.cancel=true;remoteController?.abort();say('progress-text','Cancelling…')});
 for(const [id,key] of [['arcade-setting','arcade'],['motion-setting','motion']])$(id).addEventListener('change',()=>{prefs[key]=$(id).checked;applyPrefs()});
-$('spot-setting').addEventListener('change',()=>{const mode=$('spot-setting').value;prefs.spot=mode!=='off';if(prefs.spot)prefs.spotStyle=mode==='negative'?'negative':'classic';applyPrefs()});
+$('spot-setting').addEventListener('change',()=>{const mode=$('spot-setting').value;prefs.spot=mode!=='off';if(prefs.spot)prefs.spotStyle=['negative','neon'].includes(mode)?mode:'classic';applyPrefs()});
 button('inline-tab',()=>pickKind('inline'));button('planner-tab',()=>pickKind('planner'));button('previous',()=>changeLoc(-1));button('next',()=>changeLoc(1));
 button('choose',()=>{const list=$('location-list');list.replaceChildren();current().forEach((h,i)=>{const b=document.createElement('button'),strong=document.createElement('strong'),sm=document.createElement('small');strong.textContent=h.code+' · '+(h.month||'Date not listed');sm.textContent='Segment '+h.segment+' · Location '+h.locations.join(', ')+' · Page '+h.page;b.append(strong,sm);b.classList.toggle('active',i===state.selected);b.onclick=()=>{state.selected=i;state.whole=false;modal('locations-modal',false);display()};list.append(b)});modal('locations-modal',true)});
 button('details',()=>{const h=getHit();if(!h)return;say('detail-title',h.code+' · Planogram details');say('detail-body',[h.name,h.pog,h.kind.toUpperCase()+' · '+(h.month||'Date not listed'),'Segment '+h.segment,'SKU '+h.sku,'UPC '+h.upc,'DBKey '+h.dbkey,'Page '+h.page,'Locations '+h.locations.join(', ')].join('\n'));modal('detail-modal',true)});

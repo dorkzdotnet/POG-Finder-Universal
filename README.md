@@ -8,6 +8,10 @@ The Android edition is maintained separately.
 
 Web edition: beta; physical iPhone/iPad camera and browser testing is pending.
 
+## Universal v1.16
+
+- Fix live price retrieval by explicitly allowing the existing anonymous relay in the app’s Content Security Policy. Add a regression check against the policy in the shipped HTML. No changes to the price freshness checks or local planogram processing.
+
 ## Universal v1.15
 
 - Live PetSmart.ca online Canadian prices via the anonymous, account-free cors.dev relay, using the exact selected SKU from the Canadian product endpoint. The app does not maintain a price database or reuse a price across scans. Only responses marked no-store with a consistent one-time purchase price are shown. The sale price is shown where applicable, not Autoship or conditional multi-buy pricing. Tap a price to refresh, or disable lookups in Settings.

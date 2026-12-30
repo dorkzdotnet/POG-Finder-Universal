@@ -14,6 +14,13 @@ const ctx=vm.createContext({$:()=>el,prefs,console,Intl,Date,AbortController,set
  }});
 vm.runInContext(src+';globalThis.h={priceUrl,exactPrice,freshPriceResponse,clearPrice,updatePrice};',ctx);
 const h=ctx.h;
+// Check the actual shipped HTML policy, not just the mocked fetch implementation.
+const csp=html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/i)?.[1];
+assert(csp,'Application must declare a Content Security Policy');
+const connect=csp.split(';').map(s=>s.trim().split(/\s+/)).find(parts=>parts[0]==='connect-src');
+assert(connect,'Application must have an explicit connect-src');
+assert(connect.includes(new URL(h.priceUrl(sku)).origin),'Live price relay origin must be allowed by the application CSP');
+assert(!connect.includes('*')&&!connect.includes('https:'),'Do not broadly allow arbitrary outbound connections');
 const ok=(data,headers={'cache-control':'no-store, no-transform'})=>new Response(JSON.stringify(data),{status:200,headers});
 function finish(data,headers){pending.shift().resolve(ok(data,headers))}
 (async()=>{

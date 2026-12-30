@@ -1,0 +1,6 @@
+/* Restrict pointer gestures to the idle display, not the scanner or PDF viewer. */
+.viewer.home-orbit-ready{touch-action:pan-y}
+.empty.showcase .home-showcase.home-orbit-ready{pointer-events:auto;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.empty.showcase .home-showcase.home-orbit-grabbing{cursor:grabbing}
+.home-showcase.home-orbit-interactive .home-card,.home-showcase.home-orbit-interactive .home-floor{pointer-events:none}
+.empty.showcase-motion .home-showcase.home-orbit-interactive .home-card{animation:none;-webkit-animation:none}

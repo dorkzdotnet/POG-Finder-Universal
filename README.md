@@ -8,6 +8,10 @@ The Android edition is maintained separately.
 
 Web edition: beta; physical iPhone/iPad camera and browser testing is pending.
 
+## Universal v1.22 — Interactive home orbit
+- Drag the home planogram sheets left or right, flick to launch them faster in either direction, or grab them again to stop their momentum. Speed gradually settles to the usual 16-second orbit in the latest direction. Mouse and touch inputs share the same interaction.
+- The carousel keeps its existing neon colors, perspective, and depth. Vertical gestures, scanning controls and PDF viewer gestures are unaffected. Disabling RGB motion or using reduced motion permits manual rotation without automatic spinning or inertia.
+
 ## Universal v1.21 — POG WARS difficulty overhaul
 - Slower starting laser, capped fire rate, diminishing power gain, escalating upgrade prices per stat, one purchase per stat per shop, maximum four shield charges and five lives, one shield charge restored after each boss, shorter power-ups, and rare extra lives.
 - Longer enemy waves with reduced coin drops per enemy and a guaranteed affordable upgrade after each boss. Scouts, tanks, gunners, elites, formations, telegraphed multi-phase boss attacks and enhanced fifth bosses. Wave 10 introduces a guaranteed armoured, reversing homing Blitz Hunter. Existing browser high score is preserved.

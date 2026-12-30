@@ -8,6 +8,10 @@ The Android edition is maintained separately.
 
 Web edition: beta; physical iPhone/iPad camera and browser testing is pending.
 
+## Universal v1.20 — POG WARS
+- Tap the title or developer credit five times in 2.4 seconds with both real PDFs imported. Offline vertical shooter with thumbnails from local PDF files, automatic lasers, temporary power-ups, coin drops, bosses, upgrades, sound toggle and browser-local high score. Exit returns to the unchanged scanner workflow.
+- The Pages build embeds the shared game engine and hook into the self-contained app using `python3 game/embed-pog-wars.py index.html _site/index.html`. No additional service, account or network connection is required to play.
+
 ## Universal v1.19
 
 - Simplified live camera: removed the Scan photo action and photo picker to make automatic scanning unambiguous. The flashlight is the only control beneath a working live camera on torch-capable devices; camera retry and manual UPC entry remain available.

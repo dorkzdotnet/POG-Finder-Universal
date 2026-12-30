@@ -8,6 +8,9 @@ The Android edition is maintained separately.
 
 Web edition: beta; physical iPhone/iPad camera and browser testing is pending.
 
+## Universal v1.23 — Dual-polarity scanning (beta)
+- Settings → Camera → **Toggle dual-polarity scanning (beta)** is off by default. Enable it to try white/light bars on a dark background automatically, only if the ordinary decode does not produce a barcode in the imported indexes. The camera preview, flashlight, and normal scan behavior stay unchanged; every accepted reading still passes the existing index gate.
+
 ## Universal v1.22 — Interactive home orbit
 - Drag the home planogram sheets left or right, flick to launch them faster in either direction, or grab them again to stop their momentum. Speed gradually settles to the usual 16-second orbit in the latest direction. Mouse and touch inputs share the same interaction.
 - The carousel keeps its existing neon colors, perspective, and depth. Vertical gestures, scanning controls and PDF viewer gestures are unaffected. Disabling RGB motion or using reduced motion permits manual rotation without automatic spinning or inertia.

@@ -4,7 +4,7 @@ function makePdf(label){
  const stream='0.1 0.5 0.8 rg 12 220 176 25 re f 0.9 0.1 0.4 rg 18 110 65 80 re f 0.1 0.8 0.4 rg 105 110 65 80 re f 0.1 0.1 0.15 rg BT /F1 15 Tf 16 228 Td ('+label+') Tj ET BT /F1 10 Tf 16 80 Td (PLANOGRAM TEST PAGE) Tj ET';
  const ob=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 260] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];let s='%PDF-1.4\n',offset=[0];ob.forEach((v,i)=>{offset.push(s.length);s+=(i+1)+' 0 obj\n'+v+'\nendobj\n';});const x=s.length;s+='xref\n0 '+(ob.length+1)+'\n0000000000 65535 f \n'+offset.slice(1).map(v=>String(v).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+(ob.length+1)+' /Root 1 0 R >>\nstartxref\n'+x+'\n%%EOF\n';return Buffer.from(s).toString('base64');
 }
-(async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});try{
+(async()=>{await require('./dual-polarity-test.cjs')(process.argv[2]||'universal-built.html');const browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});try{
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});
  const errors=[];page.on('pageerror',e=>{errors.push(String(e));console.error('page error',e)});
  let html=fs.readFileSync(process.argv[2]||'universal-built.html','utf8');const needle="show('app');show('boot',false);applyPrefs();restore();requestPortraitLock();requestAnimationFrame(animation);";html=html.replace(needle,"window.test={state,warsReady,prefs,syncHomeShowcase,emptyView};const origStep=PogWars.Run.prototype.step;PogWars.Run.prototype.step=function(dt){window.testRun=this;return origStep.call(this,dt)};"+needle);
@@ -52,6 +52,11 @@ function makePdf(label){
  await page.evaluate(()=>{test.prefs.motion=true;test.syncHomeShowcase();});
  await page.locator('#settings').click();a=await phase();await page.waitForTimeout(180);
  assert.ok(Math.abs(delta(a,await phase()))<.025,'modal pauses the orbit');
+ const beta=page.locator('#dual-polarity-setting');assert.equal(await beta.isChecked(),false,'fresh beta preference must be off');
+ await beta.check();assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('pog-universal-settings-v1')).dualPolarity),true);
+ await page.locator('#settings-modal .dialog-close').click();await page.locator('#settings').click();
+ assert.equal(await beta.isChecked(),true,'beta preference persists');
+ await beta.uncheck();assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('pog-universal-settings-v1')).dualPolarity),false);
  await page.locator('#settings-modal .dialog-close').click();
  assert.equal(await page.locator('#scan').evaluate(el=>document.activeElement===el),true,'barcode input remains ready');
  console.log('Home orbit: real touch drag, catch, flick, reverse, friction, vertical gesture, mouse drag, motion off, settings pause passed');

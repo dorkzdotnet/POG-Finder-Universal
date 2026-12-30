@@ -20,6 +20,21 @@ html=html.replace(mount,"const homeOrbit=PogHomeOrbit.mount($('home-showcase'),$
 sync="empty.classList.toggle('showcase-pause',document.hidden||manualInput||!!document.querySelector('.modal:not([hidden])'));"
 assert html.count(sync)==1
 html=html.replace(sync,sync+"\n homeOrbit.sync(enabled,enabled&&prefs.motion&&prefs.arcade,empty.classList.contains('showcase-pause'));",1)
+# The base scanner stays unchanged; the deployed beta opt-in replaces just its decoding pass.
+dual_hook=(root/'dual-polarity-hook.js').read_text(encoding='utf-8')
+assert '</script' not in dual_hook.lower()
+def replace_once(old,new):
+    global html
+    assert html.count(old)==1, 'Unexpected base scanner or settings markup'
+    html=html.replace(old,new,1)
+replace_once('<h3>Online price</h3>', '<h3>Camera</h3><label>Toggle dual-polarity scanning (beta) <input id="dual-polarity-setting" type="checkbox"></label><small>When enabled, also tries light bars on a dark background if no normal indexed barcode is found. Camera preview stays unchanged.</small><h3>Online price</h3>')
+replace_once('onlinePrice:true};','onlinePrice:true,dualPolarity:false};')
+replace_once("$('price-setting').checked=prefs.onlinePrice!==false;", "$('price-setting').checked=prefs.onlinePrice!==false;$('dual-polarity-setting').checked=prefs.dualPolarity===true;")
+replace_once("$('price-setting').addEventListener('change',", "$('dual-polarity-setting').addEventListener('change',()=>{prefs.dualPolarity=$('dual-polarity-setting').checked;savePrefs()});\n$('price-setting').addEventListener('change',")
+begin=html.index('async function decodeCanvas(){')
+end=html.index('const SCAN_GREEN_MS=',begin)
+assert html.count('async function decodeCanvas(){')==1
+html=html[:begin]+dual_hook+'\n'+html[end:]
 needle="show('app');show('boot',false);applyPrefs();restore();requestPortraitLock();requestAnimationFrame(animation);"
 assert html.count(needle)==1, 'Unexpected app bootstrap; do not publish an incomplete game'
 assert '</script' not in engine.lower() and '</script' not in hook.lower(), 'Script terminator in game code'
@@ -27,9 +42,9 @@ assert '</script' not in engine.lower() and '</script' not in hook.lower(), 'Scr
 start=html.rfind('<script',0,html.index(needle));assert start>=0
 html=html[:start]+'<script>\n'+engine+'\n'+orbit+'\n</script>\n'+html[start:]
 html=html.replace(needle,hook+'\n'+needle,1)
-html=html.replace('Universal Edition v1.19','Universal Edition v1.22').replace('Universal v1.19','Universal v1.22')
+html=html.replace('Universal Edition v1.19','Universal Edition v1.23').replace('Universal v1.19','Universal v1.23')
 assert 'class TapGate' in html and 'function openWars()' in html
-assert 'Universal v1.22' in html
+assert 'Universal v1.23' in html
 # Explicitly suspend the expensive POG background while the overlay owns the screen.
 old='function animation(now){drawFrame(now);requestAnimationFrame(animation)}'
 assert html.count(old)==1

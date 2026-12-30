@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://proxy.cors.dev; base-uri 'none'; form-action 'none'">
+<title>POG Finder — Price relay test</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;color:#f2f5ff;background:#101827;font-size:16px}
+body{max-width:620px;margin:0 auto;padding:24px 18px;line-height:1.5}
+h1{font-size:1.75rem;line-height:1.2;margin:.5em 0}.muted{color:#b7c2d9}button{box-sizing:border-box;font:inherit;font-weight:700;border-radius:10px;border:0;padding:14px 20px;min-height:48px;cursor:pointer}#run{background:#70e9cb;color:#10232a;width:100%}#copy{background:#26384d;color:#fff;width:100%;margin-top:12px}button:disabled{opacity:.55;cursor:default}
+#results{white-space:pre-wrap;overflow-wrap:anywhere;background:#0a111e;border:1px solid #33465c;border-radius:12px;padding:14px;min-height:130px;font-family:ui-monospace,monospace;font-size:.9rem;color:#dfecff}a{color:#72d8f7}
+</style>
+</head>
+<body>
+<h1>POG Finder price relay test</h1>
+<p>Check whether the anonymous <strong>cors.dev</strong> relay works from your browser. This test is separate from POG Finder.</p>
+<p class="muted">One harmless public API request followed by two public PetSmart.ca SKUs. No imported PDFs, barcode indexes, product scan history, cookies, or account data are read or sent. The relay sees the requested public URLs and network information. No response is stored.</p>
+<button id="run" type="button">Run test</button>
+<pre id="results" role="status" aria-live="polite">Ready. Tap Run test to begin.</pre>
+<button id="copy" type="button" disabled>Copy results</button>
+<p class="muted">A passing test confirms retrieval through this relay at the time of lookup, not guaranteed future availability or price accuracy. Compare with the official <a href="https://www.petsmart.ca/5349789.html" target="_blank" rel="noopener noreferrer">PetSmart.ca product page</a>. Online prices can differ from in-store prices.</p>
+<script>
+'use strict';
+const run=document.querySelector('#run'), copy=document.querySelector('#copy'), out=document.querySelector('#results');
+const relay='https://proxy.cors.dev/';
+const control='https://jsonplaceholder.typicode.com/posts/1';
+const target=sku=>'https://www.petsmart.ca/api/cwea/v2/product/'+sku+'/base?locale=en-CA';
+const money=n=>new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD'}).format(n);
+const valid=n=>typeof n==='number'&&Number.isFinite(n)&&n>0&&n<100000;
+function row(text){out.textContent+=text+'\n';}
+async function request(label,url,verify){
+ const start=performance.now();
+ const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),18000);
+ row(label+' …');
+ try{
+  const response=await fetch(relay+url,{method:'GET',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',signal:controller.signal,headers:{Accept:'application/json'}});
+  const time=()=>Math.round(performance.now()-start)+' ms';
+  if(!response.ok){row('  FAIL HTTP '+response.status+' · '+time());return false;}
+  const text=await response.text();
+  if(text.length>1000000)throw new Error('Response exceeds test size limit');
+  let data;try{data=JSON.parse(text)}catch{throw new Error('Non-JSON relay response')}
+  const note=verify(data);
+  row('  PASS HTTP '+response.status+' · '+time()+'\n  '+note);
+  const age=response.headers.get('age'),cache=response.headers.get('cache-control');
+  if(age||cache)row('  Cache metadata: '+(age?'age='+age+' ':'')+(cache||''));
+  return true;
+ }catch(e){
+  row('  FAIL '+(e.name==='AbortError'?'Timed out':e instanceof TypeError?'Network/CORS request failed':e.message));
+  return false;
+ }finally{clearTimeout(timer);}
+}
+function exact(data,sku){
+ if(!data||!data.data||!data.data.variants||!Object.hasOwn(data.data.variants,sku))throw new Error('Exact SKU not present');
+ const item=data.data.variants[sku],p=item?.priceData;
+ if(!valid(p?.current)||!valid(p?.original)||p.current>p.original)throw new Error('Missing or inconsistent one-time price');
+ if(p.sale!=null&&(!valid(p.sale)||p.sale!==p.current||p.sale>p.original))throw new Error('Inconsistent sale price');
+ return 'SKU '+sku+' · '+money(p.current)+' CAD online'+(p.sale!=null?' (regular '+money(p.original)+')':'');
+}
+run.addEventListener('click',async()=>{
+ run.disabled=true;copy.disabled=true;out.textContent='Relay test\n'+new Date().toISOString()+'\n\n';
+ try{
+  const ok=await request('Public control',control,data=>{if(data?.id!==1)throw new Error('Unexpected control result');return 'Public JSON received';});
+  if(!ok){row('\nStop: relay control failed. PetSmart not tested.');return;}
+  const first=await request('PetSmart product 5349789',target('5349789'),data=>exact(data,'5349789'));
+  if(!first){row('\nStop: first product test failed.');return;}
+  const second=await request('PetSmart product 5320636',target('5320636'),data=>exact(data,'5320636'));
+  row(second?'\nDONE: both exact product prices returned.':'\nDONE: only one product returned a valid price.');
+ }finally{run.disabled=false;copy.disabled=false;}
+});
+copy.addEventListener('click',async()=>{
+ try{await navigator.clipboard.writeText(out.textContent);copy.textContent='Copied';}
+ catch{copy.textContent='Select and copy result text';}
+});
+</script>
+</body>
+</html>

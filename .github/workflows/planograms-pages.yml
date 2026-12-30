@@ -78,7 +78,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p _site/planograms
-          cp index.html icon-32.png icon-180.png icon-192.png icon-512.png manifest.webmanifest _site/
+          cp index.html price-test.html icon-32.png icon-180.png icon-192.png icon-512.png manifest.webmanifest _site/
           if gh release view planograms --json isDraft,publishedAt > /tmp/pog-release.json; then
             python -c 'import json; assert not json.load(open("/tmp/pog-release.json"))["isDraft"], "Publish the planograms release first"'
             gh release download planograms --pattern inline.pdf --pattern planner.pdf --dir _site/planograms

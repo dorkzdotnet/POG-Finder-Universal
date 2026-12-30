@@ -8,6 +8,10 @@ The Android edition is maintained separately.
 
 Web edition: beta; physical iPhone/iPad camera and browser testing is pending.
 
+## Universal v1.21 — POG WARS difficulty overhaul
+- Slower starting laser, capped fire rate, diminishing power gain, escalating upgrade prices per stat, one purchase per stat per shop, maximum four shield charges and five lives, one shield charge restored after each boss, shorter power-ups, and rare extra lives.
+- Longer enemy waves with reduced coin drops per enemy and a guaranteed affordable upgrade after each boss. Scouts, tanks, gunners, elites, formations, telegraphed multi-phase boss attacks and enhanced fifth bosses. Wave 10 introduces a guaranteed armoured, reversing homing Blitz Hunter. Existing browser high score is preserved.
+
 ## Universal v1.20 — POG WARS
 - Tap the title or developer credit five times in 2.4 seconds with both real PDFs imported. Offline vertical shooter with thumbnails from local PDF files, automatic lasers, temporary power-ups, coin drops, bosses, upgrades, sound toggle and browser-local high score. Exit returns to the unchanged scanner workflow.
 - The Pages build embeds the shared game engine and hook into the self-contained app using `python3 game/embed-pog-wars.py index.html _site/index.html`. No additional service, account or network connection is required to play.

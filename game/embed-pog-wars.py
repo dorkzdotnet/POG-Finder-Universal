@@ -16,9 +16,9 @@ assert '</script' not in engine.lower() and '</script' not in hook.lower(), 'Scr
 start=html.rfind('<script',0,html.index(needle));assert start>=0
 html=html[:start]+'<script>\n'+engine+'\n</script>\n'+html[start:]
 html=html.replace(needle,hook+'\n'+needle,1)
-html=html.replace('Universal Edition v1.19','Universal Edition v1.20').replace('Universal v1.19','Universal v1.20')
+html=html.replace('Universal Edition v1.19','Universal Edition v1.21').replace('Universal v1.19','Universal v1.21')
 assert 'class TapGate' in html and 'function openWars()' in html
-assert 'Universal v1.20' in html
+assert 'Universal v1.21' in html
 # Explicitly suspend the expensive POG background while the overlay owns the screen.
 old='function animation(now){drawFrame(now);requestAnimationFrame(animation)}'
 assert html.count(old)==1

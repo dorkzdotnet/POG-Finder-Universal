@@ -6,7 +6,7 @@ root=Path(__file__).resolve().parents[1]
 source=(root/'index.html').read_text()
 # Expose internal helpers for tests only; the shipped application has no debug hooks.
 hook="""window.test={state,prefs,source,emptyView,display,applyPrefs,indexedCameraResult,collectPageRows,barcodePdf,barcodePayload,exactPrice,updatePrice,updateSources,animateMarkers};"""
-source=source.replace("show('app');show('boot',false);applyPrefs();restore();requestAnimationFrame(animation);",hook+"show('app');show('boot',false);applyPrefs();restore();requestAnimationFrame(animation);")
+source=source.replace("show('app');show('boot',false);applyPrefs();restore();requestPortraitLock();requestAnimationFrame(animation);",hook+"show('app');show('boot',false);applyPrefs();restore();requestPortraitLock();requestAnimationFrame(animation);")
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
     page=browser.new_page(viewport={'width':412,'height':915},accept_downloads=True)
@@ -39,6 +39,14 @@ with sync_playwright() as p:
     page.evaluate("test.updatePrice('1234567')")
     page.wait_for_function("document.getElementById('price').textContent.includes('12.99')")
     assert page.evaluate("""()=>test.exactPrice({data:{variants:{'7654321':{priceData:{current:1,original:1,sale:null}}}}},'1234567')===null""")
+    # Portrait-oriented single column must remain so at landscape phone and tablet sizes.
+    for width,height in [(915,412),(1280,800),(800,1280)]:
+        page.set_viewport_size({'width':width,'height':height})
+        assert page.evaluate("getComputedStyle(document.querySelector('main')).flexDirection") == 'column'
+        app_box=page.locator('#app').bounding_box()
+        assert app_box['width'] <= 760 and app_box['width'] < app_box['height']
+        assert page.locator('#scan').is_visible()
+    page.set_viewport_size({'width':412,'height':915})
     # The close modal / import state remain usable on the compact viewport.
     page.locator('#settings').click()
     assert page.locator('#spot-setting').locator("option[value=hybrid]").count()==1

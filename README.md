@@ -8,6 +8,12 @@ The Android edition is maintained separately.
 
 Web edition: beta; physical iPhone/iPad camera and browser testing is pending.
 
+## Universal v1.17
+
+- Portrait-first single-column layout in all viewports. Installed/standalone and native fullscreen sessions request portrait orientation where supported; in ordinary browser tabs where the platform refuses orientation locking, the app stays vertically stacked and scrollable in short landscape viewports.
+- Hybrid ambient shadow opacity reduced from 63% to 31.5%, with the outer edge gradient preserved and neon spotlight and ring unchanged. Classic, Negative, and Neon modes are unchanged.
+- Live Canadian price lookup and security allowlist remain unchanged.
+
 ## Universal v1.16
 
 - Fix live price retrieval by explicitly allowing the existing anonymous relay in the app’s Content Security Policy. Add a regression check against the policy in the shipped HTML. No changes to the price freshness checks or local planogram processing.

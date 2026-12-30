@@ -1,5 +1,14 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm');
 const html=fs.readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
+// Regression: portrait preference plus a vertical fallback, and only Hybrid's ambient shade is halved.
+const manifest=JSON.parse(fs.readFileSync(require('node:path').join(__dirname,'../manifest.webmanifest'),'utf8'));
+assert.equal(manifest.orientation,'portrait');
+assert(/main\{[^}]*display:flex;flex-direction:column/.test(html));
+assert(!/main\{[^}]*display:grid/.test(html));
+assert(html.includes('@media(orientation:landscape) and (max-height:680px)'));
+assert(html.includes("orientation.lock('portrait')"));
+const hybrid=html.slice(html.indexOf(' if(hybrid){',html.indexOf('function drawNeonSpot(')),html.indexOf(' }else ctx.drawImage(dark',html.indexOf('function drawNeonSpot(')));
+assert(hybrid.includes("rgba(0,0,0,.315)")&&hybrid.includes("rgba(0,0,0,.06)")&&hybrid.includes("rgba(0,0,0,.78)"));
 const start=html.indexOf('let priceSeq=0,priceController=null,priceShownSku='),end=html.indexOf('function barcodePayload(',start);
 assert(start>=0&&end>start);
 const src=html.slice(start,end);

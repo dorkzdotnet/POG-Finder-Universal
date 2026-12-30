@@ -8,6 +8,10 @@ The Android edition is maintained separately.
 
 Web edition: beta; physical iPhone/iPad camera and browser testing is pending.
 
+## Universal v1.18
+
+- Hybrid is the default spotlight mode for fresh preferences. Combined ambient and edge shadow is 10% lighter than v1.17; the same gradient and intense neon spotlight/ring remain. Existing saved preferences and price retrieval are unchanged.
+
 ## Universal v1.17
 
 - Portrait-first single-column layout in all viewports. Installed/standalone and native fullscreen sessions request portrait orientation where supported; in ordinary browser tabs where the platform refuses orientation locking, the app stays vertically stacked and scrollable in short landscape viewports.

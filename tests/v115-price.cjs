@@ -8,7 +8,20 @@ assert(!/main\{[^}]*display:grid/.test(html));
 assert(html.includes('@media(orientation:landscape) and (max-height:680px)'));
 assert(html.includes("orientation.lock('portrait')"));
 const hybrid=html.slice(html.indexOf(' if(hybrid){',html.indexOf('function drawNeonSpot(')),html.indexOf(' }else ctx.drawImage(dark',html.indexOf('function drawNeonSpot(')));
-assert(hybrid.includes("rgba(0,0,0,.315)")&&hybrid.includes("rgba(0,0,0,.06)")&&hybrid.includes("rgba(0,0,0,.78)"));
+assert(hybrid.includes("rgba(0,0,0,.2835)")&&hybrid.includes("rgba(0,0,0,.0516)")&&hybrid.includes("rgba(0,0,0,.6711)"));
+// Execute the real preference initializer and prove that old explicit modes remain intact.
+const prefStart=html.indexOf('let prefs={arcade:true'),prefEnd=html.indexOf('const storage=',prefStart);
+const initialPrefs=s=>vm.runInNewContext(html.slice(prefStart,prefEnd)+';prefs',{matchMedia:()=>({matches:false}),localStorage:{getItem:()=>s}});
+assert.equal(initialPrefs(null).spotStyle,'hybrid');
+assert.equal(initialPrefs('{"spotStyle":"classic"}').spotStyle,'classic');
+assert.equal(initialPrefs('{"spotStyle":"neon"}').spotStyle,'neon');
+assert.equal(initialPrefs('{"spotStyle":"negative"}').spotStyle,'negative');
+assert.equal(initialPrefs('{"spot":false}').spot,false);
+assert.equal(initialPrefs('{"spotStyle":"invalid"}').spotStyle,'hybrid');
+for(const [a,b] of [[0,0],[.06,.0516],[.78,.6711]]) {
+ const old=1-(1-.315)*(1-a), updated=1-(1-.2835)*(1-b);
+ assert(Math.abs(updated/old-.9)<.001);
+}
 const start=html.indexOf('let priceSeq=0,priceController=null,priceShownSku='),end=html.indexOf('function barcodePayload(',start);
 assert(start>=0&&end>start);
 const src=html.slice(start,end);

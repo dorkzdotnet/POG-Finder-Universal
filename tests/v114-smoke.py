@@ -14,8 +14,8 @@ with sync_playwright() as p:
     page.on('pageerror',lambda error:errors.append(str(error)))
     page.route('https://pog.test/**',lambda route:route.fulfill(status=200,content_type='text/html',body=source) if route.request.url.endswith('index.html') else route.fulfill(status=404))
     def price(route):
-        route.fulfill(status=200,headers={'Access-Control-Allow-Origin':'*'},content_type='text/html',body='<script type="application/ld+json">'+json.dumps({'@type':'Product','sku':'1234567','offers':{'priceCurrency':'CAD','price':'12.99'}})+'</script>')
-    page.route('https://www.petsmart.ca/**',price)
+        route.fulfill(status=200,headers={'Access-Control-Allow-Origin':'*','Cache-Control':'no-store, no-transform'},content_type='application/json',body=json.dumps({'data':{'variants':{'1234567':{'priceData':{'current':12.99,'original':12.99,'sale':None}}}}}))
+    page.route('https://proxy.cors.dev/**',price)
     page.goto('https://pog.test/index.html')
     page.wait_for_function('window.test && !test.state.busy')
     # Showcase remains visible independent of spotlight modes.
@@ -38,7 +38,7 @@ with sync_playwright() as p:
     xref=int(pdf.split(b'startxref\n')[1].splitlines()[0]);assert pdf[xref:xref+4]==b'xref'
     page.evaluate("test.updatePrice('1234567')")
     page.wait_for_function("document.getElementById('price').textContent.includes('12.99')")
-    assert page.evaluate("""()=>test.exactPrice('<script type="application/ld+json">{"@type":"Product","sku":"1234567","offers":{"priceCurrency":"USD","price":1}}</script>','1234567')===null""")
+    assert page.evaluate("""()=>test.exactPrice({data:{variants:{'7654321':{priceData:{current:1,original:1,sale:null}}}}},'1234567')===null""")
     # The close modal / import state remain usable on the compact viewport.
     page.locator('#settings').click()
     assert page.locator('#spot-setting').locator("option[value=hybrid]").count()==1

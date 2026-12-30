@@ -36,6 +36,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+      - name: Universal regression checks
+        run: |
+          node tests/v114-unit.cjs
+          node tests/v115-price.cjs
       - uses: actions/configure-pages@v5
       - name: Check planogram release
         id: check

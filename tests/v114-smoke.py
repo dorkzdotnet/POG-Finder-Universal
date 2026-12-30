@@ -18,6 +18,11 @@ with sync_playwright() as p:
     page.route('https://proxy.cors.dev/**',price)
     page.goto('https://pog.test/index.html')
     page.wait_for_function('window.test && !test.state.busy')
+    # Live scanning has no photo capture action; failure still exposes camera retry.
+    assert page.locator('#take-photo').count() == 0
+    assert page.locator('#photo').count() == 0
+    assert page.locator('#camera-status').text_content().endswith('Scans automatically.')
+    assert page.locator('#camera-modal #retry-camera').count() == 1
     # Showcase remains visible independent of spotlight modes.
     for mode in ['classic','negative','neon','hybrid','off']:
         page.evaluate("""mode=>{test.prefs.spot=mode!=='off';if(mode!=='off')test.prefs.spotStyle=mode;test.applyPrefs()}""",mode)

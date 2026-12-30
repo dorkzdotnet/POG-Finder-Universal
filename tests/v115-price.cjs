@@ -22,6 +22,13 @@ for(const [a,b] of [[0,0],[.06,.0516],[.78,.6711]]) {
  const old=1-(1-.315)*(1-a), updated=1-(1-.2835)*(1-b);
  assert(Math.abs(updated/old-.9)<.001);
 }
+// Camera UX regression: no photo picker or stale click handler; live auto-scanning remains wired.
+assert(!html.includes('id="take-photo"')&&!html.includes('id="photo"')&&!html.includes('photoScan('));
+assert(!html.includes('Scan photo'));
+const cameraMarkup=html.slice(html.indexOf('id="camera-modal"'),html.indexOf('id="licenses-modal"'));
+assert(cameraMarkup.includes('Scans automatically.')&&cameraMarkup.includes('id="flash"')&&cameraMarkup.includes('id="retry-camera"'));
+assert(html.includes('id="type"')&&html.includes('Check camera permissions and retry, or close and use Type.'));
+assert(html.includes("button('camera',openScanCamera)")&&html.includes('await acceptCameraResult(indexed,token)'));
 const start=html.indexOf('let priceSeq=0,priceController=null,priceShownSku='),end=html.indexOf('function barcodePayload(',start);
 assert(start>=0&&end>start);
 const src=html.slice(start,end);

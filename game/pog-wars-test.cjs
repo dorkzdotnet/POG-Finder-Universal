@@ -11,13 +11,15 @@ assert.ok(one>7500&&two>1000&&three>0&&three<500,JSON.stringify({one,two,three})
 for(let l=1;l<50;l++){assert.ok(E.enemyHP(l+1,'scout')>E.enemyHP(l,'scout'));assert.ok(E.bossHP(l)>0);assert.ok(E.enemyHP(l,'tank')>E.enemyHP(l,'scout'));}
 for(const level of [10,20,30]){const maxVolley=E.volleyDamage(level,true,true),hp=E.enemyHP(level,'hunter');assert.ok(hp>maxVolley*2);assert.ok(E.bossHP(level)/(maxVolley/E.fireInterval(Math.min(level,11)))>5);}
 let saved=0,events=[];const run=new Run({height:620,rng:random(73),onScore:v=>saved=v,onEvent:(t,d)=>events.push(t)});
-assert.equal(run.lives,3);assert.equal(run.player.shield,1);run.move(-900,900);assert.equal(run.player.tx,16);assert.equal(run.player.ty,600);
+assert.equal(run.lives,3);assert.equal(run.player.shield,0);run.move(-900,900);assert.equal(run.player.tx,16);assert.equal(run.player.ty,600);
 run.temp.multi=6;run.temp.power=8;run.fireLaser();assert.equal(run.shots.length,3);assert.equal(run.shots[0].damage,E.damage(1,true)*.65);
 for(let i=0;i<10;i++)run.collect({x:180,y:300,kind:'life'});assert.equal(run.lives,5);run.collect({x:180,y:300,kind:'shield'});assert.equal(run.temp.shield,4);run.collect({x:180,y:300,kind:'multi'});assert.equal(run.temp.multi,6);
-run.player.inv=0;run.hurt();assert.equal(run.lives,5);run.temp.shield=0;run.player.inv=0;run.combo=4;run.hurt();assert.equal(run.player.shield,0);assert.equal(run.combo,0);run.player.inv=0;run.hurt();assert.equal(run.lives,4);
+run.player.inv=0;assert.equal(run.hurt(),false);assert.equal(run.lives,5);
+run.temp.shield=0;run.player.inv=0;run.combo=4;run.hurt();assert.equal(run.lives,4);assert.equal(run.combo,0);assert.equal(run.mode,'dying');
+for(let i=0;i<25;i++)run.step(.05);assert.equal(run.mode,'play');assert.ok(run.player.inv>1.7);
 run.spawn();const e=run.enemies.pop();run.kill(e);assert.ok(run.score>0);assert.equal(saved,run.score);
-run.spawnBoss();const hp=run.boss.hp;run.coins=100;run.defeatBoss();assert.equal(run.mode,'shop');const cost=E.cost(1),coins=run.coins;assert.equal(run.buy('shield'),true);assert.equal(run.up.shield,2);assert.equal(run.coins,coins-cost);assert.equal(run.buy('shield'),false,'once per stat per shop');assert.ok(run.buy('power'));assert.ok(run.buy('rate'));assert.equal(run.buy('not-an-upgrade'),false);
-assert.equal(run.next(),true);assert.equal(run.level,2);assert.equal(run.player.shield,1,'only one charge replenishes');assert.equal(run.mode,'play');run.temp.multi=.01;run.step(.04);assert.equal(run.temp.multi,0);run.spawnBoss();assert.ok(run.boss.hp>hp);assert.ok(events.includes('boss')&&events.includes('shop'));
+run.spawnBoss();const hp=run.boss.hp;run.coins=100;run.defeatBoss();assert.equal(run.mode,'shop');const cost=E.cost(1,'shield'),coins=run.coins;assert.equal(run.buy('shield'),true);assert.equal(run.up.shield,2);assert.equal(run.coins,coins-cost);assert.equal(run.buy('shield'),false,'once per stat per shop');assert.ok(run.buy('power'));assert.ok(run.buy('rate'));assert.equal(run.buy('not-an-upgrade'),false);
+assert.equal(run.next(),true);assert.equal(run.level,2);assert.equal(run.player.shield,1,'full shield replenishes');assert.equal(run.mode,'play');run.temp.multi=.01;run.step(.04);assert.equal(run.temp.multi,0);run.spawnBoss();assert.ok(run.boss.hp>hp);assert.ok(events.includes('boss')&&events.includes('shop'));
 const gate=new Run({rng:random(99)});gate.level=9;gate.startWave();for(let i=0;i<gate.waveTotal;i++)assert.notEqual(gate.typeFor(i),'hunter');gate.level=10;gate.startWave();const idx=Math.floor(gate.waveTotal*.52);assert.equal(gate.typeFor(idx),'hunter');const hunter=gate.spawn(idx);assert.equal(hunter.stage,'blitz');assert.ok(hunter.speed>350);
 for(let i=0;i<1000&&hunter.stage==='blitz';i++)gate.updateHunter(hunter,.025);assert.equal(hunter.stage,'turn');assert.ok(hunter.y>gate.H);const lane=hunter.x;assert.ok(Math.abs(lane-gate.player.x)>=55,'turn must be offset from the ship');for(let i=0;i<30;i++)gate.updateHunter(hunter,.025);assert.equal(hunter.stage,'return');const before=hunter.y;gate.player.x=lane>180?30:330;const distance=Math.abs(hunter.x-gate.player.x);for(let i=0;i<12;i++)gate.updateHunter(hunter,.025);assert.ok(hunter.y<before&&Math.abs(hunter.x-gate.player.x)<distance);for(let i=0;i<500&&hunter.stage!=='exit';i++)gate.updateHunter(hunter,.025);assert.equal(hunter.stage,'exit','hunter cannot hold a wave forever');assert.ok(hunter.max>E.volleyDamage(10,true,true)*2);
 const shooter=gate.spawn(0,'gunner');shooter.y=120;shooter.shotIn=0;gate.enemyFire(shooter,.01);assert.ok(shooter.warn,'gunner telegraphs');assert.equal(gate.hostile.length,0);gate.enemyFire(shooter,.5);assert.ok(gate.hostile.length>0,'ordinary enemy actually shoots');
@@ -25,4 +27,35 @@ gate.spawnBoss();assert.equal(gate.boss.superBoss,true);gate.boss.hp=gate.boss.m
 // Real wave schedule, boss spawn and ordinary boss projectiles (allow enemies to pass without collision).
 const r=new Run({height:620,rng:random(99)});for(let i=0;i<5000&&r.boss===null&&r.mode==='play';i++){r.move(16,600);r.step(.045);for(const enemy of r.enemies)enemy.y=r.H+enemy.h+2;}
 assert.ok(r.boss);for(let i=0;i<150;i++){r.step(.035);if(r.hostile.length)break;}assert.ok(r.hostile.length>0,'boss fires back');
+// Preview economy and damage breakpoints.
+assert.deepEqual([1,2,3].map(n=>E.cost(n,'shield')),[16,36,81]);
+assert.equal(E.damage(1),1);assert.ok(E.damage(2)>2.25&&E.damage(2)<2.4);
+assert.equal(Math.ceil(7/E.damage(2)),3,'level-7 scout dies in 3 upgraded hits rather than 4');
+const staged=new Run({rng:random(5)});staged.level=9;staged.spawnBoss();staged.defeatBoss();staged.coins=400;
+assert.equal(staged.canBuy('multi'),false);staged.next();staged.spawnBoss();staged.defeatBoss();
+assert.ok(staged.canBuy('multi'));const beforeMulti=staged.coins;assert.equal(staged.buy('multi'),true);assert.equal(staged.coins,beforeMulti-40);assert.equal(staged.canBuy('multi'),false);
+staged.next();staged.shots=[];staged.temp.multi=0;staged.fireLaser();assert.equal(staged.shots.length,3);assert.ok(staged.shots.every(s=>s.damage===E.damage(staged.up.power)));
+staged.shots=[];staged.temp.multi=6;staged.fireLaser();assert.equal(staged.shots.length,5);assert.ok(staged.shots.every(s=>s.damage===E.damage(staged.up.power)));
+assert.equal(new Run().up.multi,0);
+for(const shield of [1,2,3,4]){
+ const r=new Run({rng:random(400+shield)});r.up.shield=shield;r.startWave();assert.equal(r.player.shield,shield-1);
+ for(let i=1;i<=shield;i++){r.player.inv=0;r.hurt();assert.equal(r.lives,i===shield?2:3);if(i<shield){assert.equal(r.mode,'play');assert.equal(r.hurt(),false,'impact invulnerability');}}
+ for(let i=0;i<20;i++)r.step(.05);assert.equal(r.mode,'play');assert.equal(r.player.shield,shield-1);assert.ok(r.player.inv>=1.99);
+ r.player.shield=0;r.startWave();assert.equal(r.player.shield,shield-1);
+}
+const dead=new Run({rng:random(10)});dead.level=10;dead.startWave();const visible=dead.spawn(0,'hunter');visible.y=100;const outside=dead.spawn(3,'scout');dead.spawnBoss();dead.boss.y=100;const bhp=dead.boss.hp;dead.hostile.push({x:10,y:10});dead.shots.push({x:5,y:5});
+const points=dead.score,coins0=dead.coins,spawns=dead.spawnLeft;dead.player.inv=0;dead.hurt();
+assert.equal(dead.lives,2);assert.equal(dead.mode,'dying');assert.deepEqual(dead.enemies,[outside]);assert.equal(dead.items.length,0);assert.equal(dead.score,points);assert.equal(dead.coins,coins0);assert.equal(dead.boss.hp,bhp);assert.equal(dead.hostile.length,0);assert.equal(dead.shots.length,0);assert.ok(dead.shockwaves.every(z=>z.damage===0));assert.equal(dead.hurt(),false);
+for(let i=0;i<10;i++)dead.step(.05);assert.equal(dead.spawnLeft,spawns);assert.equal(dead.boss.hp,bhp);assert.equal(dead.mode,'dying');for(let i=0;i<10;i++)dead.step(.05);assert.equal(dead.mode,'play');assert.equal(dead.enemies.length,1);
+dead.lives=1;dead.player.inv=0;dead.hurt();assert.equal(dead.mode,'dying');for(let i=0;i<20;i++)dead.step(.05);assert.equal(dead.mode,'over');
+const blast=new Run({rng:random(33)});blast.up.power=3;const source=blast.spawn(0,'scout'),near=blast.spawn(1,'scout'),chain=blast.spawn(2,'scout'),far=blast.spawn(3,'tank');
+for(const [e,x] of [[source,80],[near,140],[chain,210],[far,330]]){e.x=x;e.y=150;e.hp=1;}far.hp=100;blast.enemies.splice(blast.enemies.indexOf(source),1);blast.kill(source);
+assert.equal(blast.shockwaves[0].damage,E.damage(3));const originalPoints=blast.score;
+for(let i=0;i<20;i++)blast.updateShockwaves(.05);
+assert.deepEqual(blast.enemies,[far]);assert.equal(far.hp,100);assert.ok(blast.score>originalPoints,'chain reaction rewards kills');
+const oneHit=blast.spawn(0,'tank');oneHit.x=100;oneHit.y=100;oneHit.hp=50;blast.spawnBoss();blast.boss.x=130;blast.boss.y=100;blast.boss.hp=100;blast.shock(100,100,'#fff',2);
+for(let i=0;i<10;i++)blast.updateShockwaves(.05);assert.equal(oneHit.hp,48);assert.equal(blast.boss.hp,98);
+const hunterReward=new Run({rng:random(8)});hunterReward.level=10;hunterReward.startWave();for(let i=0;i<100;i++){hunterReward.items=[];const h=hunterReward.spawn(0,'hunter');h.y=400;hunterReward.enemies.pop();hunterReward.kill(h);assert.equal(hunterReward.items.filter(a=>a.kind==='life'&&a.hunter).length,1);}
+const pick=hunterReward.items.find(a=>a.kind==='life');hunterReward.collect(pick);assert.equal(hunterReward.lives,4);
+assert.ok(hunterReward.shockwaves.length<=100);
 console.log('POG WARS rebalance tests passed', {one,two,three,level10HunterHP:E.enemyHP(10,'hunter'),level10MaxVolley:E.volleyDamage(10,true,true),level20BossHP:E.bossHP(20)});

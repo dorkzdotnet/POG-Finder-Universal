@@ -63,3 +63,11 @@ Settings → Store floorplan: import a store-specific version-1 JSON aisle profi
 
 ### Universal v1.25 — automatic floorplan updates
 The existing planograms release can include `floorplan.pdf` and `aisle-profile-1518.json`. Pages publishes verified metadata and the optional assets; the manifest remains version 1 for older clients. Universal automatically checks the pair at launch and with the regular online POG update command. Both must pass validation, integrity checks and map indexing before replacing the cached pair. Unchanged pairs are not downloaded again; unavailable, invalid, older or other-store maps leave the saved copy intact. Settings can pause automatic floorplan downloads or still import manually. Removing the map pauses automatic downloads; no planogram updates are affected.
+
+### Universal v1.28 — POG Wars mechanics preview
+
+- Uses the indexed portrait diagram crops as enemy artwork; whole landscape planogram thumbnails are reserved for bosses.
+- Automatic one-second death sequence, unscored screen clear (boss health preserved), and two-second invulnerable respawn. Enemy kills cause damaging chain-reaction shockwaves.
+- Shield ranks 1–4 mean 1–4 hits per life; full recharge on new waves and respawn. Shield upgrades cost 16/36/81 coins. Laser damage upgrade coefficient 1.36 (was 1.25).
+- Beat the level 10 boss to unlock the 40-coin permanent triple-shot upgrade; temporary multishot then fires five lasers. Hunter kills guarantee an extra-life pickup.
+- Preview runs have their own local personal best and do not submit ranked scores. Existing ranked scores, queued original-mechanics submissions, online preferences and Android are unchanged. The existing leaderboard is viewable during testing.

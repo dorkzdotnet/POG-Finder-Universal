@@ -40,6 +40,8 @@ jobs:
         run: |
           node tests/v114-unit.cjs
           node tests/v115-price.cjs
+          node game/home-orbit-test.cjs
+          node game/floorplan-test.cjs
       - uses: actions/configure-pages@v5
       - name: Check planogram release
         id: check
@@ -87,6 +89,7 @@ jobs:
           # Test the deployed single-file app with synthetic PDFs, not real store data.
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --prefix "$RUNNER_TEMP/pog-wars-test" --no-save --no-audit --no-fund playwright@1.52.0
           NODE_PATH="$RUNNER_TEMP/pog-wars-test/node_modules" CHROMIUM="$(command -v google-chrome || command -v chromium || command -v google-chrome-stable)" node game/browser-test.cjs _site/index.html
+          NODE_PATH="$RUNNER_TEMP/pog-wars-test/node_modules" CHROMIUM="$(command -v google-chrome || command -v chromium || command -v google-chrome-stable)" node game/floorplan-browser.cjs _site/index.html
           cp price-test.html icon-32.png icon-180.png icon-192.png icon-512.png manifest.webmanifest _site/
           if gh release view planograms --json isDraft,publishedAt > /tmp/pog-release.json; then
             python -c 'import json; assert not json.load(open("/tmp/pog-release.json"))["isDraft"], "Publish the planograms release first"'

@@ -1,0 +1,22 @@
+const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:assert/strict'),{makeFloorplan,profile}=require('./floorplan-fixture.cjs');
+(async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});try{
+ const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});
+ const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+ const needle="show('app');show('boot',false);applyPrefs();restore();requestPortraitLock();requestAnimationFrame(animation);";
+ const html=fs.readFileSync(process.argv[2],'utf8').replace(needle,"window.floorTest={state,prepare(h){state.results=[h];state.kind=h.kind;state.selected=0;show('side');show('empty',false);floorResult(h)},record:()=>floorRecord};"+needle);
+ await page.route('https://floor.test/**',r=>r.fulfill({status:r.request().url().endsWith('index.html')?200:404,contentType:'text/html',body:r.request().url().endsWith('index.html')?html:''}));
+ await page.goto('https://floor.test/index.html');await page.waitForFunction(()=>window.floorTest&&!floorTest.state.busy);
+ await page.locator('#settings').click();
+ await page.locator('#floor-profile').setInputFiles({name:'aisles.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(profile))});
+ await page.waitForFunction(()=>floorTest.record()?.profile?.storeId==='9999');await page.locator('#notice-modal .dialog-close').click();
+ await page.locator('#floor-file').setInputFiles({name:'floorplan.pdf',mimeType:'application/pdf',buffer:makeFloorplan()});
+ await page.waitForFunction(()=>floorTest.record()?.index?.markers.length===2);await page.locator('#notice-modal .dialog-close').click();await page.locator('#settings-modal .dialog-close').click();
+ await page.reload();await page.waitForFunction(()=>window.floorTest&&floorTest.record()?.index?.markers.length===2&&!floorTest.state.busy);
+ await page.evaluate(()=>floorTest.prepare({code:'TEST',segment:'4 of 4',month:'January 2027',kind:'inline'}));
+ assert.match(await page.locator('#floor-aisle').innerText(),/Last known aisle 52.*Outdated map/);
+ await page.locator('#floor-open').click();await page.locator('#floor-canvas').waitFor({state:'visible',timeout:30000});
+ const size=await page.locator('#floor-canvas').evaluate(c=>({w:c.width,h:c.height,p:[...c.getContext('2d').getImageData(0,0,1,1).data]}));assert.ok(size.w>100&&size.h>100&&size.p[3]===255);
+ await page.locator('#floor-plus').click();await page.locator('#floor-fit').click();await page.locator('#floor-modal .dialog-close').click();
+ assert.equal(await page.locator('#floor-row').isVisible(),true);assert.equal(await page.locator('#floor-modal').isVisible(),false);
+ assert.deepEqual(errors,[]);console.log('Floorplan browser: private profile and map import, reload, stale selected segment, PDF map rendering, zoom and back passed.');
+ }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

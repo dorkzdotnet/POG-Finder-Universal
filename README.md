@@ -71,3 +71,6 @@ The existing planograms release can include `floorplan.pdf` and `aisle-profile-1
 - Shield ranks 1–4 mean 1–4 hits per life; full recharge on new waves and respawn. Shield upgrades cost 16/36/81 coins. Laser damage upgrade coefficient 1.36 (was 1.25).
 - Beat the level 10 boss to unlock the 40-coin permanent triple-shot upgrade; temporary multishot then fires five lasers. Hunter kills guarantee an extra-life pickup.
 - Preview runs have their own local personal best and do not submit ranked scores. Existing ranked scores, queued original-mechanics submissions, online preferences and Android are unchanged. The existing leaderboard is viewable during testing.
+
+### Universal v1.29 — ranked gameplay
+The tested v1.28 mechanics are now ranked with Android on the same ruleset. Hunter HP is 25% of its previous value, rounded up, with speed, movement and life drop unchanged. The previous leaderboard is retained in the Previous tab; the v1.28 test score remains separate.

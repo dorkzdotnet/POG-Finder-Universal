@@ -3,7 +3,7 @@
 const allowedOrigins = new Set(['https://dorkzdotnet.github.io','https://pog-wars.local']);
 const url = Deno.env.get('SUPABASE_URL')!;
 const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const version = 'balanced-v1';
+const rpcByVersion = {'balanced-v1':'pog_wars_server','balanced-v2':'pog_wars_server_v2'} as const;
 const maxBytes=2048;
 Deno.serve(async req => {
  const origin=req.headers.get('origin')||'';
@@ -20,7 +20,7 @@ Deno.serve(async req => {
   while(true){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>maxBytes){await reader.cancel();return reply({error:'Request too large'},413);}chunks.push(value);}
   const bytes=new Uint8Array(length);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}
   const b=JSON.parse(new TextDecoder().decode(bytes));
-  if(!b||typeof b!=='object'||b.version!==version||!['start','submit','list'].includes(b.action)||typeof b.token!=='string'||!(/^[a-f0-9]{64}$/).test(b.token))return reply({error:'Invalid request'},400);
+  if(!b||typeof b!=='object'||!['balanced-v1','balanced-v2'].includes(b.version)||!['start','submit','list'].includes(b.action)||typeof b.token!=='string'||!(/^[a-f0-9]{64}$/).test(b.token))return reply({error:'Invalid request'},400);
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(b.token)))).map(x=>x.toString(16).padStart(2,'0')).join('');
   const args:Record<string,unknown>={p_action:b.action,p_player:hash};
   if(b.action==='start'){
@@ -33,7 +33,7 @@ Deno.serve(async req => {
    if(!['week','month','all'].includes(b.period))return reply({error:'Invalid period'},400);
    args.p_period=b.period;
   }
-  const res=await fetch(url+'/rest/v1/rpc/pog_wars_server',{method:'POST',headers:{apikey:service,Authorization:'Bearer '+service,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(6000)});
+  const res=await fetch(url+'/rest/v1/rpc/'+rpcByVersion[b.version as keyof typeof rpcByVersion],{method:'POST',headers:{apikey:service,Authorization:'Bearer '+service,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(6000)});
   if(!res.ok)return reply({error:'Leaderboard temporarily unavailable'},503);
   const data=await res.json();return reply(data,data.error?400:200);
  }catch(e){if(e instanceof SyntaxError)return reply({error:'Invalid JSON'},400);return reply({error:'Leaderboard temporarily unavailable'},503);}

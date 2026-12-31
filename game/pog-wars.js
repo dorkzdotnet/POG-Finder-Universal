@@ -40,8 +40,8 @@ const Economy={
    case 'tank':return Math.ceil(base*2.15+1);
    case 'gunner':return Math.ceil(base*1.25+1);
    case 'elite':return Math.ceil(base*1.65+2);
-   // Keep the hunter's pre-preview health curve unchanged.
-   case 'hunter':return Math.ceil(Math.max(base*3,40+level*1.7,(1+1.25*Math.sqrt(Math.max(0,level-1)))*1.55*1.95*2.6));
+   // Quarter the previous health curve; preserve speed, movement and guaranteed life drop.
+   case 'hunter':return Math.ceil(Math.ceil(Math.max(base*3,40+level*1.7,(1+1.25*Math.sqrt(Math.max(0,level-1)))*1.55*1.95*2.6))/4);
    default:return base;
   }
  },
@@ -292,7 +292,7 @@ function launch(opts={}){
  }
  function showLeaderboard(back){
   if(!leaderboard||destroyed)return;
-  const c=panelCard('LEADERBOARD',opts.preview?'Store #1518 · Ranked standings · Preview runs do not submit scores.':'Store #1518 · Balanced mechanics');
+  const c=panelCard('LEADERBOARD',opts.preview?'Store #1518 · Ranked standings · Preview runs do not submit scores.':'Store #1518 · Updated ranked mechanics');
   const form=element('div','pw-initials'),input=element('input','','');input.type='text';input.maxLength=3;input.autocomplete='off';input.autocapitalize='characters';input.spellcheck=false;input.placeholder='ABC';input.setAttribute('aria-label','Three-letter arcade initials');input.value=leaderboard.info().initials;
   input.addEventListener('input',()=>{input.value=root.PogWarsLeaderboard.normalize(input.value)});
   const settings=element('p','',''),join=element('button','','Join / save'),leave=element('button','','Disable');form.append(input,join,leave);if(!opts.preview)c.append(form,settings);
@@ -301,11 +301,11 @@ function launch(opts={}){
   leave.onclick=()=>{const confirm=panelCard('DISABLE ONLINE PLAY','Discard queued scores and stop future submissions? Existing rankings will remain.');panelButton(confirm,'Disable online play',()=>{leaderboard.disable();showLeaderboard(back);});panelButton(confirm,'Cancel',()=>showLeaderboard(back),false);};
   const tabs=element('div','pw-rank-tabs'),rows=element('div','pw-rank-list');c.append(tabs,rows);let seq=0,activePeriod='all';
   async function load(period){activePeriod=period;const n=++seq;rows.textContent='Loading rankings…';for(const b of tabs.children)b.classList.toggle('selected',b.dataset.period===period);
-   try{const entries=await leaderboard.list(period);if(destroyed||n!==seq||!c.isConnected)return;rows.replaceChildren();if(!entries.length){rows.textContent='No scores yet. Be the first!';return;}
+   try{const entries=await leaderboard.list(period==='previous'?'all':period,period==='previous'?'balanced-v1':undefined);if(destroyed||n!==seq||!c.isConnected)return;rows.replaceChildren();if(!entries.length){rows.textContent=period==='previous'?'No previous ranked scores.':'No scores yet. Be the first!';return;}
     entries.forEach((r,i)=>{const line=element('div','pw-rank-row'+(r.me?' me':''));line.append(element('span','pw-rank',String(i+1).padStart(2,'0')),element('b','',r.initials),element('small','','LV '+r.level),element('strong','',Number(r.score).toLocaleString()));rows.append(line);});
    }catch{if(n===seq&&c.isConnected)rows.textContent='Leaderboard unavailable · try again when online.';}
   }
-  for(const [period,label] of [['week','Week'],['month','Month'],['all','All-time']]){const b=element('button','',label);b.dataset.period=period;b.onclick=()=>load(period);tabs.append(b);}
+  for(const [period,label] of [['week','Week'],['month','Month'],['all','All-time'],['previous','Previous']]){const b=element('button','',label);b.dataset.period=period;b.onclick=()=>load(period);tabs.append(b);}
   panelButton(c,'Back',back,false);void load('all');if(leaderboard.info().pending)void leaderboard.flush().then(()=>{if(c.isConnected){update();load(activePeriod);}});
  }
  function showIntro(){if(destroyed)return;pause.disabled=true;const c=panelCard('POG WARS','Drag your neon ship to dodge the planograms. Lasers fire automatically. Defeat the boss and spend your coins on upgrades.');if(opts.preview)c.append(element('p','pw-money','Mechanics preview · Local scores only. Ranked leaderboard remains available to view.'));const best=element('p','pw-money','High score: '+high.toLocaleString());c.append(best);panelButton(c,'START GAME',start);if(leaderboard)panelButton(c,'Leaderboard',()=>showLeaderboard(showIntro),false);panelButton(c,'Reset personal high score',()=>resetBest(showIntro),false);panelButton(c,'Exit',close,false);if(leaderboard)void leaderboard.flush();}

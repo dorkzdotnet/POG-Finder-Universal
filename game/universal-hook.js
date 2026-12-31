@@ -48,9 +48,9 @@ async function warsThumbnails({signal,add,progress,samplePages}){
 }
 function openWars(){
  if(!warsReady())return;warsOpen=true;state.busy=true;const app=$('app');app.inert=true;$('scan').blur();syncHomeShowcase();let loading=Promise.resolve();
- const readBest=()=>{try{return Number(localStorage.getItem('pog-wars-preview-high-score-v2'))||0}catch{return 0}};
+ const readBest=()=>{try{return Number(localStorage.getItem('pog-wars-high-score-v2'))||0}catch{return 0}};
  const leaderboard=PogWarsLeaderboard.create({read:()=>localStorage.getItem('pog-wars-leaderboard-v1'),write:v=>localStorage.setItem('pog-wars-leaderboard-v1',v)});
- const game=PogWars.launch({preview:true,leaderboard,resetHighScore:()=>localStorage.setItem('pog-wars-preview-high-score-v2','0'),getHighScore:readBest,saveHighScore:score=>{try{localStorage.setItem('pog-wars-preview-high-score-v2',String(Math.max(score,readBest())))}catch{}},loadThumbnails:args=>{loading=warsThumbnails(args);return loading},onClose:()=>{loading.catch(()=>{}).finally(()=>{warsOpen=false;state.busy=false;app.inert=false;syncHomeShowcase();ready();});}});
+ const game=PogWars.launch({leaderboard,resetHighScore:()=>localStorage.setItem('pog-wars-high-score-v2','0'),getHighScore:readBest,saveHighScore:score=>{try{localStorage.setItem('pog-wars-high-score-v2',String(Math.max(score,readBest())))}catch{}},loadThumbnails:args=>{loading=warsThumbnails(args);return loading},onClose:()=>{loading.catch(()=>{}).finally(()=>{warsOpen=false;state.busy=false;app.inert=false;syncHomeShowcase();ready();});}});
  if(!game){warsOpen=false;state.busy=false;app.inert=false;ready();}
 }
 for(const el of document.querySelectorAll('header .title, header .credit'))el.addEventListener('click',()=>{if(!warsReady()){warsTapGate.reset();return;}if(warsTapGate.tap(performance.now()))openWars();});

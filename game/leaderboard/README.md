@@ -9,3 +9,6 @@ The server enforces ticket ownership, one submission per ticket, timing envelope
 
 ## Administration
 In the Supabase dashboard, use Table Editor, schema `pog_wars`, table `runs`. Accepted rows have a non-null submitted_at. Mark hidden=true on invalid scores to remove them from all rankings. Do not reveal player_hash. To start a new competition, change the shared balance version and update schema/function/client together; do not mix scores from changed mechanics. Do not delete stored PDFs or aisle data.
+
+## Updated ranked rules (balanced-v2)
+New Universal and Android clients submit only to balanced-v2. Previous standings remain accessible through the Previous tab and older installations continue on balanced-v1. Existing queued tickets without a version are retried against balanced-v1, not reclassified. Apply balanced-v2.sql before deploying the updated Edge Function. Separate current local personal best storage avoids mixing the old and preview mechanics.

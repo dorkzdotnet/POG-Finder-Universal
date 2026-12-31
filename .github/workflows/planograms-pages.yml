@@ -90,6 +90,8 @@ jobs:
           set -euo pipefail
           mkdir -p _site/planograms
           node game/pog-wars-test.cjs
+          node game/pog-wars-leaderboard-test.cjs
+          node game/pog-wars-live-test.cjs
           python3 game/embed-pog-wars.py index.html _site/index.html
           # Test the deployed single-file app with synthetic PDFs, not real store data.
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --prefix "$RUNNER_TEMP/pog-wars-test" --no-save --no-audit --no-fund playwright@1.52.0

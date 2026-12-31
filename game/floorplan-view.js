@@ -1,25 +1,63 @@
 /* Shared offline floorplan viewer; canvas and gesture state are isolated from planograms. */
 (function(root){
 'use strict';
-async function render(doc,index,match,canvas,style='hybrid'){
- const page=await doc.getPage(1),s=Math.min(3,2400/(index.crop[2]-index.crop[0])),r=index.crop;
- canvas.width=Math.ceil((r[2]-r[0])*s);canvas.height=Math.ceil((r[3]-r[1])*s);
- const ctx=canvas.getContext('2d',{alpha:false});ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
- await page.render({canvasContext:ctx,canvas,viewport:page.getViewport({scale:s}),transform:[1,0,0,1,-r[0]*s,-r[1]*s]}).promise;
- ctx.save();ctx.scale(s,s);ctx.translate(-r[0],-r[1]);
- const b=match.r, x=b[0],y=b[1],w=b[2]-x,h=b[3]-y;
- if(style!=='off'){
-  ctx.fillStyle=style==='classic'?'rgba(0,0,0,.52)':'rgba(0,0,0,.62)';
-  ctx.beginPath();ctx.rect(r[0],r[1],r[2]-r[0],r[3]-r[1]);ctx.rect(x,y,w,h);ctx.fill('evenodd');
+// Rasterize once, then animate just the selected segment and its feathered spill.
+const active=new WeakMap();
+function stop(canvas){const cancel=active.get(canvas);if(cancel)cancel();}
+const makeCanvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
+function hue(ms){
+ // Same 12-second RGB cycle (with a raised minimum channel) as the product spotlight.
+ const k=((ms+6000)%12000+12000)%12000/2000,i=Math.floor(k),f=k-i;
+ return [[1,f,0],[1-f,1,0],[0,1,f],[0,1-f,1],[f,0,1],[1,0,1-f]][i].map(x=>Math.round(45+210*x));
+}
+async function render(doc,index,match,canvas,style='hybrid',motion=true,isActive=()=>true){
+ stop(canvas);
+ let cancelled=false,raf=0;
+ const cancel=()=>{cancelled=true;cancelAnimationFrame(raf);if(active.get(canvas)===cancel)active.delete(canvas);};
+ active.set(canvas,cancel);
+ const live=()=>!cancelled&&isActive();
+ try{
+  const page=await doc.getPage(1),r=index.crop,s=Math.min(3,2400/(r[2]-r[0]));
+  const original=makeCanvas(Math.ceil((r[2]-r[0])*s),Math.ceil((r[3]-r[1])*s));
+  const originalCtx=original.getContext('2d',{alpha:false});
+  originalCtx.fillStyle='#fff';originalCtx.fillRect(0,0,original.width,original.height);
+  try{await page.render({canvasContext:originalCtx,canvas:original,viewport:page.getViewport({scale:s}),transform:[1,0,0,1,-r[0]*s,-r[1]*s]}).promise;}finally{page.cleanup();}
+  if(!live()){cancel();return;}
+  const b=match.r,x=(b[0]-r[0])*s,y=(b[1]-r[1])*s,w=(b[2]-b[0])*s,h=(b[3]-b[1])*s;
+  canvas.width=original.width;canvas.height=original.height;
+  const ctx=canvas.getContext('2d',{alpha:false});ctx.drawImage(original,0,0);
+  if(style==='off'){
+   ctx.strokeStyle='#efbd39';ctx.lineWidth=Math.max(2,1.4*s);ctx.strokeRect(x,y,w,h);cancel();return;
   }
- {ctx.strokeStyle=style==='classic'||style==='off'?'#bb8100':'#36ffdb';ctx.lineWidth=1.5;
-  if(style!=='classic'){ctx.shadowColor='#22ffdd';ctx.shadowBlur=7*s;}
-  ctx.strokeRect(x-.6,y-.6,w+1.2,h+1.2);ctx.shadowBlur=0;
- }
- ctx.font='bold 8px system-ui,sans-serif';ctx.textBaseline='middle';ctx.textAlign='center';
- for(const m of index.markers){const label='Aisle '+m.aisle,tw=ctx.measureText(label).width+5,[mx,my]=m.p;
-  ctx.fillStyle='#fff';ctx.fillRect(mx-tw/2,my-5,tw,10);ctx.fillStyle=m.aisle===match.aisle?'#006b58':'#b41733';ctx.fillText(label,mx,my);}
- ctx.restore();page.cleanup();
+  // Keep the map itself readable: darken the surroundings, preserve the
+  // PDF's text/geometry under a tinted light, feather only the lamp's spill.
+  ctx.fillStyle='rgba(8,11,22,.64)';ctx.fillRect(0,0,canvas.width,canvas.height);
+  const blur=Math.max(8,Math.min(35,Math.max(Math.min(w,h)*.65,canvas.width*.011)));
+  const stroke=Math.max(2.6,Math.min(7,canvas.width*.002));
+  const pad=Math.ceil(blur*3+stroke*3),l=Math.max(0,Math.floor(x-pad)),t=Math.max(0,Math.floor(y-pad));
+  const pw=Math.min(canvas.width,Math.ceil(x+w+pad))-l,ph=Math.min(canvas.height,Math.ceil(y+h+pad))-t;
+  if(!(pw>0&&ph>0&&w>0&&h>0)){cancel();return;}
+  const u=x-l,v=y-t,source=makeCanvas(pw,ph),dark=makeCanvas(pw,ph),mask=makeCanvas(pw,ph),lamp=makeCanvas(pw,ph);
+  source.getContext('2d').drawImage(original,l,t,pw,ph,0,0,pw,ph);
+  dark.getContext('2d').drawImage(canvas,l,t,pw,ph,0,0,pw,ph);
+  original.width=original.height=1;
+  const m=mask.getContext('2d');m.fillStyle='#fff';m.shadowColor='rgba(255,255,255,.9)';m.shadowBlur=blur;m.fillRect(u,v,w,h);
+  const light=lamp.getContext('2d');
+  function paint(c){
+   const color='rgb('+c.join(',')+')',tint='rgb('+c.map(n=>Math.round(255*.25+n*.75)).join(',')+')';
+   light.clearRect(0,0,pw,ph);light.drawImage(source,0,0);
+   light.globalCompositeOperation='multiply';light.fillStyle=tint;light.fillRect(0,0,pw,ph);
+   light.globalCompositeOperation='destination-in';light.drawImage(mask,0,0);light.globalCompositeOperation='source-over';
+   ctx.drawImage(dark,l,t);ctx.drawImage(lamp,l,t);
+   ctx.save();ctx.beginPath();ctx.rect(l,t,pw,ph);ctx.clip();
+   ctx.strokeStyle=color;ctx.shadowColor=color;ctx.shadowBlur=blur*.75;ctx.lineWidth=stroke*1.8;ctx.strokeRect(x,y,w,h);
+   ctx.shadowBlur=0;ctx.lineWidth=stroke;ctx.strokeRect(x,y,w,h);
+   ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(1,stroke*.31);ctx.strokeRect(x,y,w,h);ctx.restore();
+  }
+  const animate=motion&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const began=performance.now();let last=began;paint(animate?hue(0):[255,59,66]);
+  if(animate){const frame=now=>{if(!live()){cancel();return;}if(now-last>=40){last=now;paint(hue(now-began));}raf=requestAnimationFrame(frame);};raf=requestAnimationFrame(frame);}
+ }catch(e){cancel();throw e;}
 }
 function gestures(host,canvas){
  let zoom=1,fit=1,dx=0,dy=0,points=new Map(),previous=null;
@@ -33,5 +71,5 @@ function gestures(host,canvas){
  host.addEventListener('wheel',e=>{e.preventDefault();const b=host.getBoundingClientRect();change(Math.exp(-e.deltaY*.002),e.clientX-b.left,e.clientY-b.top);},{passive:false});
  return {reset,in:()=>change(1.4),out:()=>change(1/1.4)};
 }
-root.PogFloorplanView={render,gestures};
+root.PogFloorplanView={render,gestures,stop};
 })(globalThis);

@@ -9,8 +9,12 @@ function floorInfo(){const r=floorRecord;const map=r?.index;const count=map?.mar
  $('floor-file-button').disabled=floorBusy;$('floor-profile-button').disabled=floorBusy;$('floor-remove').disabled=floorBusy||!r?.file;
 }
 function floorMatch(h){return PogFloorplan.locate(floorRecord?.index,h);}
+function compactMonth(month){return month.replace(/^(January|February|March|April|May|June|July|August|September|October|November|December)(?=\s)/i,m=>m.slice(0,3).toUpperCase());}
 function floorResult(h){const m=floorMatch(h),installed=!!floorRecord?.index;show('floor-row',installed);show('floor-open',!!m&&!m.ambiguous);
- say('floor-aisle',!m?'Location not on map':m.ambiguous?'Multiple map placements · aisle unverified':(m.aisle?(m.outdated?'Last known aisle ':'Aisle ')+m.aisle:'Aisle not numbered')+(m.outdated?' · Outdated map':!m.date?' · Map date unknown':''));
+ const label=!m?'Not on map':m.ambiguous?'Aisle unverified':m.aisle?'Aisle '+m.aisle:'Aisle not numbered';
+ const warning=!m?'':m.ambiguous?'Multiple map placements':m.outdated?'Last known · Outdated map':!m.date?'Map date unknown':'';
+ say('floor-aisle',label);say('floor-warning',warning);show('floor-warning',!!warning);
+ $('floor-row').classList.toggle('map-warning',!m||!m.aisle||m.ambiguous);
 }
 async function floorParse(file,profile){let doc;try{doc=await openPdf(file);if(doc.numPages!==1)throw Error('Choose the original one-page floorplan.pdf.');const page=await doc.getPage(1),v=page.getViewport({scale:1}),t=await page.getTextContent(),ops=await page.getOperatorList();return PogFloorplan.build(PogFloorplan.geometry(t.items,ops,pdf.OPS,v),profile);}finally{if(doc)await doc.destroy();}}
 async function floorImport(file,isProfile){if(!file||floorBusy||state.busy)return;floorBusy=true;floorInfo();try{
@@ -27,7 +31,7 @@ const floorCanvas=$('floor-canvas'),floorGestures=PogFloorplanView.gestures($('f
 $('floor-fit').onclick=floorGestures.reset;$('floor-plus').onclick=floorGestures.in;$('floor-minus').onclick=floorGestures.out;
 $('floor-open').onclick=async()=>{const h=getHit(),m=floorMatch(h),record=floorRecord;if(!m||m.ambiguous||!record?.file)return;
  const seq=++floorSeq;let doc;show('floor-canvas',false);say('floor-map-title',(m.aisle?'Aisle '+m.aisle+' · ':'')+h.code);say('floor-map-status',(m.outdated?'Outdated map · Last known location · ':!m.date?'Map date unknown · ':'')+(m.precise?'Segment identified':'POG placement (segment not confirmed)')+(m.date?' · '+m.date:''));modal('floor-modal',true);
- try{doc=await openPdf(record.file);await PogFloorplanView.render(doc,record.index,m,floorCanvas,prefs.spot?prefs.spotStyle:'off');if(seq===floorSeq&&!$('floor-modal').hidden){show('floor-canvas');requestAnimationFrame(floorGestures.reset);}}catch(e){if(seq===floorSeq)say('floor-map-status','Could not render floorplan: '+e.message);}finally{if(doc)await doc.destroy();}
+ try{doc=await openPdf(record.file);if(seq!==floorSeq||$('floor-modal').hidden)return;await PogFloorplanView.render(doc,record.index,m,floorCanvas,prefs.spot?prefs.spotStyle:'off',prefs.arcade&&prefs.motion,()=>seq===floorSeq&&!$('floor-modal').hidden);if(seq===floorSeq&&!$('floor-modal').hidden){show('floor-canvas');requestAnimationFrame(floorGestures.reset);}}catch(e){if(seq===floorSeq)say('floor-map-status','Could not render floorplan: '+e.message);}finally{if(doc)await doc.destroy();}
 };
 new ResizeObserver(()=>{if(!$('floor-modal').hidden)floorGestures.reset();}).observe($('floor-view'));
 const floorReady=floorRead().then(r=>{floorRecord=r;floorInfo();floorResult(getHit());}).catch(()=>say('floor-info','Local floorplan storage is unavailable.'));

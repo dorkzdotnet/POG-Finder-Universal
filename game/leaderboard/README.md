@@ -12,3 +12,6 @@ In the Supabase dashboard, use Table Editor, schema `pog_wars`, table `runs`. Ac
 
 ## Updated ranked rules (balanced-v2)
 New Universal and Android clients submit only to balanced-v2. Previous standings remain accessible through the Previous tab and older installations continue on balanced-v1. Existing queued tickets without a version are retried against balanced-v1, not reclassified. Apply balanced-v2.sql before deploying the updated Edge Function. Separate current local personal best storage avoids mixing the old and preview mechanics.
+
+## Nightmare balance (balanced-v3)
+Apply balanced-v3.sql, then deploy the updated Edge Function. New clients use v3 only for current runs; v2 (Previous) and v1 (Original) scores are retained and readable, with original queued submissions routed to their ticket version. Local best is versioned separately; no existing rank or score is deleted.

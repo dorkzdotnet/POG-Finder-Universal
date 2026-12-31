@@ -74,3 +74,6 @@ The existing planograms release can include `floorplan.pdf` and `aisle-profile-1
 
 ### Universal v1.29 — ranked gameplay
 The tested v1.28 mechanics are now ranked with Android on the same ruleset. Hunter HP is 25% of its previous value, rounded up, with speed, movement and life drop unchanged. The previous leaderboard is retained in the Previous tab; the v1.28 test score remains separate.
+
+### Universal v1.30 — nightmare balance
+Power caps at 10 and rate at 8; boss coin rewards no longer guarantee an affordable upgrade. Hunters start at 35 HP at level 10 with faster health growth. New boss patterns: curtains with safe gaps, finite homing missiles, mines, vortex bursts, double sweeps, paired attacks from level 15, and harder boss health scaling after level 10. Three leaderboard rulesets remain separate; new games are balanced-v3.

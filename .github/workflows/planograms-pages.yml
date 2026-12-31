@@ -42,6 +42,7 @@ jobs:
           node tests/v115-price.cjs
           node game/home-orbit-test.cjs
           node game/floorplan-test.cjs
+          node game/floorplan-remote-test.cjs
       - uses: actions/configure-pages@v5
       - name: Check planogram release
         id: check
@@ -57,6 +58,10 @@ jobs:
           assets = {a['name']: a for a in release['assets']}
           for kind in ('inline', 'planner'):
               assert kind + '.pdf' in assets and assets[kind + '.pdf']['state'] == 'uploaded', f'Missing {kind}.pdf'
+          names = {'inline': 'inline.pdf', 'planner': 'planner.pdf',
+                   'floorplan': 'floorplan.pdf', 'aisleProfile': 'aisle-profile-1518.json'}
+          selected = {kind: assets[name] for kind, name in names.items()
+                      if name in assets and assets[name]['state'] == 'uploaded'}
           changed = True
           if os.environ['GITHUB_EVENT_NAME'] == 'schedule':
               try:
@@ -64,13 +69,13 @@ jobs:
                   with urllib.request.urlopen(url, timeout=20) as response:
                       live = json.load(response)
                   def matches(kind):
-                      a = assets[kind + '.pdf']
+                      a = selected[kind]
                       f = live['files'][kind]
                       digest = a.get('digest')
                       equal = digest == 'sha256:' + f['sha256'] if digest else (
                           a['id'] == f.get('asset_id') and a['updated_at'] == f.get('asset_updated_at'))
                       return a['size'] == f['size'] and equal
-                  changed = not (live['version'] == 1 and all(matches(k) for k in ('inline', 'planner')))
+                  changed = not (live['version'] == 1 and set(live['files']) == set(selected) and all(matches(k) for k in selected))
               except Exception as e:
                   print('Could not compare published manifest; rebuild safely:', e)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
@@ -90,32 +95,51 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --prefix "$RUNNER_TEMP/pog-wars-test" --no-save --no-audit --no-fund playwright@1.52.0
           NODE_PATH="$RUNNER_TEMP/pog-wars-test/node_modules" CHROMIUM="$(command -v google-chrome || command -v chromium || command -v google-chrome-stable)" node game/browser-test.cjs _site/index.html
           NODE_PATH="$RUNNER_TEMP/pog-wars-test/node_modules" CHROMIUM="$(command -v google-chrome || command -v chromium || command -v google-chrome-stable)" node game/floorplan-browser.cjs _site/index.html
+          NODE_PATH="$RUNNER_TEMP/pog-wars-test/node_modules" CHROMIUM="$(command -v google-chrome || command -v chromium || command -v google-chrome-stable)" node game/floorplan-online-browser.cjs _site/index.html
           cp price-test.html icon-32.png icon-180.png icon-192.png icon-512.png manifest.webmanifest _site/
           if gh release view planograms --json isDraft,publishedAt > /tmp/pog-release.json; then
             python -c 'import json; assert not json.load(open("/tmp/pog-release.json"))["isDraft"], "Publish the planograms release first"'
             gh release download planograms --pattern inline.pdf --pattern planner.pdf --dir _site/planograms
+            for asset in floorplan.pdf aisle-profile-1518.json; do
+              if python -c 'import sys,json; sys.exit(not any(a["name"]==sys.argv[1] and a["state"]=="uploaded" for a in json.load(open("/tmp/pog-assets.json"))["assets"]))' "$asset"; then
+                gh release download planograms --pattern "$asset" --dir _site/planograms || rm -f "_site/planograms/$asset"
+              fi
+            done
             python - <<'PY'
           import hashlib, json, pathlib
           root = pathlib.Path('_site/planograms')
           result = {'version': 1, 'files': {}}
           assets = {a['name']: a for a in json.load(open('/tmp/pog-assets.json'))['assets']}
-          for kind in ('inline', 'planner'):
-              path = root / (kind + '.pdf')
-              size = path.stat().st_size
-              if not 0 < size <= 300 * 1024 * 1024:
-                  raise ValueError(f'Unexpected PDF size: {path}')
-              h = hashlib.sha256()
-              with path.open('rb') as f:
-                  if f.read(5) != b'%PDF-':
-                      raise ValueError(f'Invalid PDF: {path}')
-                  f.seek(0)
-                  for block in iter(lambda: f.read(1024 * 1024), b''):
-                      h.update(block)
-              asset = assets[kind + '.pdf']
-              digest = h.hexdigest()
-              if size != asset['size'] or (asset.get('digest') and asset['digest'] != 'sha256:' + digest):
-                  raise ValueError(f'Release asset changed during download: {path}')
-              result['files'][kind] = {'size': size, 'sha256': digest, 'asset_id': asset['id'], 'asset_updated_at': asset['updated_at']}
+          names = {'inline': ('inline.pdf', 300 * 1024 * 1024),
+                   'planner': ('planner.pdf', 300 * 1024 * 1024),
+                   'floorplan': ('floorplan.pdf', 20 * 1024 * 1024),
+                   'aisleProfile': ('aisle-profile-1518.json', 65536)}
+          for kind, (filename, limit) in names.items():
+              path = root / filename
+              try:
+                  size = path.stat().st_size
+                  if not 5 <= size <= limit:
+                      raise ValueError(f'Unexpected file size: {filename}')
+                  h = hashlib.sha256()
+                  with path.open('rb') as f:
+                      if kind != 'aisleProfile' and f.read(5) != b'%PDF-':
+                          raise ValueError(f'Invalid PDF: {filename}')
+                      f.seek(0)
+                      for block in iter(lambda: f.read(1024 * 1024), b''):
+                          h.update(block)
+                  if kind == 'aisleProfile':
+                      profile = json.loads(path.read_text())
+                      assert profile['version'] == 1 and str(profile['storeId']) == '1518' and isinstance(profile['aisles'], dict), 'Invalid aisle profile'
+                  asset = assets[filename]
+                  digest = h.hexdigest()
+                  if size != asset['size'] or (asset.get('digest') and asset['digest'] != 'sha256:' + digest):
+                      raise ValueError(f'Release asset changed during download: {filename}')
+                  result['files'][kind] = {'size': size, 'sha256': digest, 'asset_id': asset['id'], 'asset_updated_at': asset['updated_at']}
+              except Exception as exc:
+                  if kind in ('inline', 'planner'):
+                      raise
+                  path.unlink(missing_ok=True)
+                  print(f'Optional {filename} not published: {exc}')
           (root / 'manifest.json').write_text(json.dumps(result, separators=(',', ':')) + '\n')
           print(json.dumps(result, indent=2))
           PY

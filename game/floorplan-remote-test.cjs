@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict'),remote=require('./floorplan-remote.js');
+const sha='a'.repeat(64),profile={size:554,sha256:sha},map={size:35000,sha256:'b'.repeat(64)};
+assert.deepEqual(remote.optional({inline:{size:99,sha256:sha},aisleProfile:profile,floorplan:map}),{aisleProfile:profile,floorplan:map});
+assert.equal(remote.pair({aisleProfile:profile}),null);
+assert.equal(remote.pair({aisleProfile:{size:65537,sha256:sha},floorplan:map}),null);
+assert.equal(remote.pair({aisleProfile:profile,floorplan:{size:20*1024*1024+1,sha256:sha}}),null);
+assert.equal(remote.pair({aisleProfile:profile,floorplan:{...map,sha256:'bad'}}),null);
+const assets={aisleProfile:profile,floorplan:map},p={storeId:'9999'},ix={storeId:'9999',date:'2026-12-01'};
+const old={file:{},profile:p,index:ix,remote:{profileSha:profile.sha256,mapSha:map.sha256}};
+assert.ok(remote.unchanged(old,assets));assert.ok(!remote.unchanged({...old,file:null},assets));assert.ok(!remote.unchanged(old,{...assets,floorplan:{...map,sha256:sha}}));
+assert.ok(remote.canReplace(old,p,{...ix,date:'2027-01-01'}));assert.ok(!remote.canReplace(old,p,{...ix,date:'2026-11-01'}));assert.ok(!remote.canReplace(old,{storeId:'1000'},ix));
+console.log('Optional map manifest validation, exact hashes, store and date safeguards passed.');

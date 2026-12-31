@@ -31,20 +31,27 @@ replace_once('<h3>Online price</h3>', '<h3>Camera</h3><label>Toggle dual-polarit
 replace_once('onlinePrice:true};','onlinePrice:true,dualPolarity:false};')
 replace_once("$('price-setting').checked=prefs.onlinePrice!==false;", "$('price-setting').checked=prefs.onlinePrice!==false;$('dual-polarity-setting').checked=prefs.dualPolarity===true;")
 replace_once("$('price-setting').addEventListener('change',", "$('dual-polarity-setting').addEventListener('change',()=>{prefs.dualPolarity=$('dual-polarity-setting').checked;savePrefs()});\n$('price-setting').addEventListener('change',")
-# Independent local-only store map.
+# Independently stored map, with optional online updates.
 floor_core=(root/'floorplan-core.js').read_text(encoding='utf-8')
 floor_view=(root/'floorplan-view.js').read_text(encoding='utf-8')
+floor_remote=(root/'floorplan-remote.js').read_text(encoding='utf-8')
 floor_hook=(root/'floorplan-hook.js').read_text(encoding='utf-8')
 floor_css=(root/'floorplan.css').read_text(encoding='utf-8')
-for script in (floor_core,floor_view,floor_hook):
+for script in (floor_core,floor_view,floor_hook,floor_remote):
     assert '</script' not in script.lower()
 replace_once('</style></head>',floor_css+'\n</style></head>')
 replace_once('<div class="product" id="product"></div>', '<div class="product" id="product"></div><div id="floor-row" hidden><span id="floor-aisle"></span><button id="floor-open" type="button">Show on floorplan</button></div>')
-replace_once('<h3>Appearance</h3>', '<h3>Store floorplan (optional)</h3><div class="source"><small id="floor-info">Checking saved floorplan…</small><button id="floor-profile-button">Import aisle profile</button><button id="floor-file-button">Choose floorplan.pdf</button><button id="floor-remove">Remove floorplan (keep aisle profile)</button><small>Confidential maps and aisle profiles are stored on this device only, never uploaded.</small></div><h3>Appearance</h3>')
+replace_once('<h3>Appearance</h3>', '<h3>Store floorplan (optional)</h3><div class="source"><small id="floor-info">Checking saved floorplan…</small><button id="floor-profile-button">Import aisle profile</button><button id="floor-file-button">Choose floorplan.pdf</button><button id="floor-remove">Remove floorplan (keep aisle profile)</button><label>Automatically download floorplan and aisle profile <input id="floor-auto" type="checkbox" checked></label><small id="floor-sync-info"></small><small>Online assets are downloaded from the same POG Finder release; saved copies work offline. Manual import remains available.</small></div><h3>Appearance</h3>')
 replace_once('<input type="file" id="pdf-file"', '<input type="file" id="floor-file" accept="application/pdf,.pdf" hidden><input type="file" id="floor-profile" accept=".json,application/json" hidden><input type="file" id="pdf-file"')
 replace_once('<div class="modal" id="settings-modal"', '<div class="modal" id="floor-modal" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="floor-map-title"><div class="dialog-head"><h2 id="floor-map-title">Store floorplan</h2><button class="dialog-close" data-close="floor-modal" aria-label="Back to planogram">×</button></div><div id="floor-map-status" role="status"></div><div id="floor-view"><canvas id="floor-canvas"></canvas></div><div class="floor-tools"><button id="floor-minus">−</button><button id="floor-fit">Fit</button><button id="floor-plus">+</button><button data-close="floor-modal">Back</button></div></div></div><div class="modal" id="settings-modal"')
 replace_once("say('product',h.name);","say('product',h.name);floorResult(h);")
-replace_once("await localStore.clear();","await localStore.clear();await floorWrite(null);floorInfo();")
+replace_once("await localStore.clear();","await localStore.clear();prefs.autoFloorplan=false;savePrefs();if(floorSyncTask)await floorSyncTask;await floorWrite(null);floorInfo();")
+# Existing v1 manifests remain compatible.
+replace_once("files[k]={size:f.size,sha256:f.sha256}}return files}", "files[k]={size:f.size,sha256:f.sha256}}return {...files,...PogFloorRemote.optional(m.files)}}")
+replace_once("remoteEnd();const pending=['inline','planner']", "say('progress-text','Checking online floorplan…');const floorUpdate=await floorSync(files);if(state.cancel){remoteEnd();notice('Update cancelled','Existing saved files remain available.');return;}remoteEnd();const pending=['inline','planner']")
+replace_once("Both online PDFs are already saved and indexed on this device.", "Both online PDFs are already saved and indexed on this device. '+floorUpdate+'")
+replace_once("'. You can now scan offline.');","'. You can now scan offline. '+floorUpdate);")
+
 begin=html.index('async function decodeCanvas(){')
 end=html.index('const SCAN_GREEN_MS=',begin)
 assert html.count('async function decodeCanvas(){')==1
@@ -54,11 +61,11 @@ assert html.count(needle)==1, 'Unexpected app bootstrap; do not publish an incom
 assert '</script' not in engine.lower() and '</script' not in hook.lower(), 'Script terminator in game code'
 # This engine is a separate inline script before the app IIFE, not a remote dependency.
 start=html.rfind('<script',0,html.index(needle));assert start>=0
-html=html[:start]+'<script>\n'+engine+'\n'+orbit+'\n'+floor_core+'\n'+floor_view+'\n</script>\n'+html[start:]
+html=html[:start]+'<script>\n'+engine+'\n'+orbit+'\n'+floor_core+'\n'+floor_view+'\n'+floor_remote+'\n</script>\n'+html[start:]
 html=html.replace(needle,hook+'\n'+floor_hook+'\n'+needle,1)
-html=html.replace('Universal Edition v1.19','Universal Edition v1.24').replace('Universal v1.19','Universal v1.24')
+html=html.replace('Universal Edition v1.19','Universal Edition v1.25').replace('Universal v1.19','Universal v1.25')
 assert 'class TapGate' in html and 'function openWars()' in html
-assert 'Universal v1.24' in html
+assert 'Universal v1.25' in html
 # Explicitly suspend the expensive POG background while the overlay owns the screen.
 old='function animation(now){drawFrame(now);requestAnimationFrame(animation)}'
 assert html.count(old)==1

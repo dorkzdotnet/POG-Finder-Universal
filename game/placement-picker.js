@@ -49,7 +49,21 @@ function mount(node,a){
  function paint(ms=performance.now()){
   if(!mapping||!base.width||disposed)return;ctx.drawImage(base,0,0);
   if(stage==='map'){
-   mapTargets.forEach((t,i)=>{const b=point(t.r),col=colors[i%colors.length];ctx.fillStyle=col+(t===target?'70':'28');ctx.fillRect(b[0],b[1],b[2]-b[0],b[3]-b[1]);ctx.strokeStyle=t===target?'#fff':col;ctx.lineWidth=t===target?5:2;ctx.strokeRect(b[0],b[1],b[2]-b[0],b[3]-b[1]);if(t===target){ctx.strokeStyle='#2ce6ce';ctx.lineWidth=2;ctx.strokeRect(b[0]-1,b[1]-1,b[2]-b[0]+2,b[3]-b[1]+2)}});
+   // Leave the entire floorplan readable but dimmed, just like a product location.
+   // The alternating outlines identify tappable segments without competing with the selection.
+   ctx.fillStyle='rgba(8,11,22,.52)';ctx.fillRect(0,0,canvas.width,canvas.height);
+   const outline=Math.max(1.8,Math.min(3,canvas.width*.0014));
+   mapTargets.forEach((t,i)=>{if(t===target)return;const b=point(t.r),col=colors[i%colors.length];ctx.fillStyle=col+'18';ctx.fillRect(b[0],b[1],b[2]-b[0],b[3]-b[1]);ctx.strokeStyle=col+'d0';ctx.lineWidth=outline;ctx.strokeRect(b[0],b[1],b[2]-b[0],b[3]-b[1])});
+   if(target&&!target.shortcut){
+    // Paint the selected rectangle last, so adjacent segment outlines cannot
+    // obscure its white-hot neon core. Keep the actual map geometry undistorted.
+    const b=point(target.r),x=b[0],y=b[1],w=b[2]-x,h=b[3]-y,col=colors[mapTargets.indexOf(target)%colors.length]||colors[0];
+    const width=Math.max(2.8,Math.min(6,canvas.width*.0025)),blur=Math.max(8,Math.min(32,Math.min(w,h)*.65));
+    ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.drawImage(base,0,0);ctx.fillStyle=col+'36';ctx.fillRect(x,y,w,h);ctx.restore();
+    ctx.save();ctx.shadowColor=col;ctx.shadowBlur=blur;ctx.strokeStyle=col;ctx.lineWidth=width*2.3;ctx.strokeRect(x,y,w,h);
+    ctx.shadowBlur=blur*.55;ctx.lineWidth=width*1.6;ctx.strokeRect(x,y,w,h);
+    ctx.shadowBlur=0;ctx.lineWidth=width;ctx.strokeRect(x,y,w,h);ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(1,width*.32);ctx.strokeRect(x,y,w,h);ctx.restore();
+   }
   }else{
    ctx.fillStyle='rgba(8,11,22,.21)';ctx.fillRect(0,0,canvas.width,canvas.height);if(selectedMark)spotlight(selectedMark,ms);
   }

@@ -12,7 +12,15 @@ await page.goto('https://placement.test/index.html');for(let i=0;i<200&&!await p
 await page.evaluate(()=>plTest.submit('196481040588'));await page.locator('#placement-request').waitFor({state:'visible'});
 page.once('dialog',d=>d.accept());await page.locator('#placement-request').click();await page.locator('.pl-readout').filter({hasText:'Zoom in and tap'}).waitFor({timeout:30000});
 const tap=async (fx,fy)=>{const b=await page.locator('.pl-view canvas').boundingBox();await page.touchscreen.tap(b.x+b.width*fx,b.y+b.height*fy)};
-await tap((166-100)/250,(208-150)/190);assert.equal(await page.locator('.pl-confirm').isEnabled(),true);assert.equal(await page.locator('.pl-options').isVisible(),false,'identical logical segment pages grouped before selection');
+const mapPixel=(x,y)=>page.locator('.pl-view canvas').evaluate((c,xy)=>Array.from(c.getContext('2d').getImageData(Math.round((xy[0]-100)*c.width/250),Math.round((xy[1]-150)*c.height/190),1,1).data),[x,y]);
+ const mapDim=await mapPixel(105,155),beforeSlot=await mapPixel(174,213),beforeEdge=await mapPixel(150,208);
+ assert.ok(mapDim[0]>90&&mapDim[0]<160,'floorplan should be dimmed but readable: '+mapDim);
+ await tap((166-100)/250,(208-150)/190);const afterSlot=await mapPixel(174,213),afterEdge=await mapPixel(150,208);
+ assert.ok(afterSlot[0]+afterSlot[1]+afterSlot[2]>beforeSlot[0]+beforeSlot[1]+beforeSlot[2]+60,'selected segment restored to brighter map');
+ assert.ok(afterEdge[0]+afterEdge[1]+afterEdge[2]>beforeEdge[0]+beforeEdge[1]+beforeEdge[2]+30,'selected segment has bright neon border');
+ assert.deepEqual(await mapPixel(105,155),mapDim,'outside selection stays dark');
+ await page.locator('.pl-flip').click();await tap(1-(166-100)/250,1-(208-150)/190);assert.ok(await page.locator('.pl-confirm').isEnabled(),'flipped segment remains tappable');await page.locator('.pl-flip').click();
+ assert.equal(await page.locator('.pl-confirm').isEnabled(),true);assert.equal(await page.locator('.pl-options').isVisible(),false,'identical logical segment pages grouped before selection');
 await page.locator('.pl-sku').fill('5341723');await page.locator('.pl-confirm').click();await page.locator('.pl-readout').filter({hasText:'Tap the numbered'}).waitFor({timeout:30000});
 const loc=page.locator('.pl-location');
 assert.match(await loc.locator('option').allTextContents().then(v=>v.join(' ')),/Location 52/);assert.match(await loc.locator('option').allTextContents().then(v=>v.join(' ')),/Location 15/);assert.match(await loc.locator('option').allTextContents().then(v=>v.join(' ')),/Location 51/);assert.doesNotMatch(await loc.locator('option').allTextContents().then(v=>v.join(' ')),/Location 99/,'different raster must not be merged');
@@ -52,5 +60,5 @@ records=[{...posted,sku:null,status:'approved'}];
 for(let n=0;n<50&&!await page.evaluate(()=>plTest.cameraIndexed('196481040588'));n++){await page.evaluate(()=>plTest.cameraCheck('196481040588'));await page.waitForTimeout(100);}
 assert.ok(await page.evaluate(()=>plTest.cameraIndexed('196481040588')),'held camera barcode recognizes newly approved row');assert.ok(getCount>before&&getCount<=before+2,'camera must not poll on every frame');await page.evaluate(()=>plTest.cameraEnd());
 failGet=true;await page.evaluate(()=>plTest.submit('196481040588'));await page.locator('#empty-title').filter({hasText:'Could not check approved placements'}).waitFor({state:'visible'});assert.equal(await page.locator('#placement-request').isVisible(),false);
-assert.deepEqual(errs,[]);console.log('Placement browser: placement request, immediate approval & retirement, optional SKU, shared product price/details/link, official priority, camera sync, and error handling passed.');
+assert.deepEqual(errs,[]);console.log('Placement browser: dimmed floorplan, neon selection, flipped selection, placement request, immediate approval & retirement, optional SKU, shared product price/details/link, official priority, camera sync, and error handling passed.');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

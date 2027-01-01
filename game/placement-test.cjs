@@ -33,3 +33,26 @@ assert.equal(hit([tall,neighbor],21,31,4).h.location,'52');
 assert.equal(hit([tall,neighbor],27,45,4).h.location,'53');
 assert.equal(hit([tall,neighbor],100,100,4),null);
 console.log('Repeated page grouping, distinct planogram isolation, duplicate anchors, tall stacked labels and edge-based hit testing passed.');
+// Reproduce the reported bug: saved single-digit rows include both their
+// actual standalone location and a glyph inside the taller location 52.
+const two={...a,location:'2',sku:'5363502',marks:[[10,10,14,18],[20,39,24,46]]};
+const five={...a,location:'5',sku:'5363505',marks:[[35,10,39,18],[20,30,24,38]]};
+const stack52={...a,marks:[[20,30,24,46],[50,30,54,46]]};
+const stack102={...a,location:'102',sku:'5363102',marks:[[70,30,74,55]]};
+const one={...a,location:'1',sku:'5363501',marks:[[5,10,9,18],[70,30,74,37]]};
+const fragment10={...a,location:'10',sku:'5363510',marks:[[70,30,74,46],[80,30,84,46]]};
+const source=[two,five,stack52,neighbor,stack102,one,fragment10],snapshot=JSON.stringify(source);
+const fixed=P.completeLocationAnchors(source);
+assert.equal(JSON.stringify(source),snapshot,'never modify saved indexes');
+assert.deepEqual(fixed.find(h=>h.location==='2').marks,[[10,10,14,18]]);
+assert.deepEqual(fixed.find(h=>h.location==='5').marks,[[35,10,39,18]]);
+assert.equal(fixed.find(h=>h.location==='52').marks.length,2,'multiple full facings retained');
+for(const y of [30.5,34,38,39,42,45.5])assert.equal(hit(fixed,22,y,4).h.location,'52','tap anywhere on the complete 52 label');
+assert.equal(hit(fixed,12,14,4).h.location,'2');
+assert.equal(hit(fixed,37,14,4).h.location,'5');
+assert.equal(hit(fixed,72,34,4).h.location,'102');
+assert.equal(hit(fixed,72,52,4).h.location,'102');
+assert.equal(hit(fixed,82,34,4).h.location,'10');
+assert.equal(hit(fixed,28,43,4).h.location,'53');
+assert.equal(P.completeLocationAnchors([{...two,marks:[[20,39,24,46]]},stack52]).some(h=>h.location==='2'),false);
+console.log('Stacked digit fragments removed; full labels, genuine single digits, triple-digit stacks and duplicate facings preserved.');

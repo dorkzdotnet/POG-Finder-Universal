@@ -14,6 +14,25 @@ const segmentKey=h=>[h.kind,h.code,h.dbkey,h.segment,h.month||'',boxKey(h.crop)]
 function segmentPages(ds,d){const key=segmentKey(d),seen=new Set(),out=[];for(const p of [descriptor(d),...ds])if(segmentKey(p)===key&&!seen.has(descriptorKey(p))){seen.add(descriptorKey(p));out.push(p)}return out}
 function groupSegments(ds){const seen=new Set();return ds.filter(d=>{const k=segmentKey(d);if(seen.has(k))return false;seen.add(k);return true})}
 function uniqueAnchors(rows){const seen=new Set();return rows.filter(h=>{const key=[h.sku,h.upc,h.location,...h.marks.map(boxKey).sort()].join('|');if(seen.has(key))return false;seen.add(key);return true})}
+// Older PDF indexes can associate each text glyph of a stacked label with
+// an unrelated single-digit product (e.g. 5 and 2 inside the true 52).
+// Once identical diagram pages have been combined, suppress the fragments
+// using the full indexed label's geometry. Never compare distinct diagrams.
+// Keep true standalone labels and separate facings for the same location.
+function completeLocationAnchors(rows){
+ const full=[];
+ for(const h of rows){const label=String(h.location);if(!/^\d{2,4}$/.test(label))continue;for(const mark of h.marks||[])full.push({label,r:rect(mark)})}
+ const fragment=(label,r,p)=>{
+  if(!/^\d{1,3}$/.test(label)||p.label.length<=label.length||!p.label.includes(label))return false;
+  const [x0,y0,x1,y1]=r,[a,b,c,d]=p.r,w=x1-x0,h=y1-y0,pw=c-a,ph=d-b;
+  if(!(w>0&&h>0&&pw>0&&ph>0))return false;
+  // Vertical (not merely overlapping) labels: same narrow column, full
+  // box contains the fragment, and extends by at least half a glyph.
+  const tol=Math.max(.35,Math.min(1.1,w*.18)),overlap=Math.min(x1,c)-Math.max(x0,a);
+  return ph>=h*1.5&&pw>=w*.75&&pw<=w*1.5&&overlap>=w*.79&&x0>=a-tol&&x1<=c+tol&&y0>=b-tol&&y1<=d+tol;
+ };
+ return rows.map(h=>({...h,marks:(h.marks||[]).filter(mark=>!full.some(p=>fragment(String(h.location),rect(mark),p)))})).filter(h=>h.marks.length);
+}
 const descriptor=h=>({kind:h.kind,code:h.code,dbkey:h.dbkey,segment:h.segment,month:h.month||'',page:h.page,crop:h.crop});
 function descriptors(rows){
  const d=new Map();
@@ -75,6 +94,6 @@ async function list(status='approved',token=''){
  const out=[];for(let offset=0;offset<10000;offset+=500){const chunk=await api(TABLE+'?store_id=eq.'+STORE+(status?'&status=eq.'+status:'')+'&select=*&order=created_at.desc&limit=500&offset='+offset,{},token);if(!Array.isArray(chunk))throw Error('Invalid placement list');out.push(...chunk);if(chunk.length<500)return out;}throw Error('Too many placement records');
 }
 async function submit(p){try{await api(TABLE,{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(p)});return 'Placement request sent to Brennan.'}catch(e){if(e.code==='23505')return 'A request for this UPC and location already exists.';throw e}}
-const exports={STORE,KEY,BASE,TABLE,digits,validUpc,validSku,validSegment,descriptorKey,rowKey,segmentKey,segmentPages,groupSegments,uniqueAnchors,descriptors,anchors,targets,request,matching,resolve,supplemental,api,list,submit,rect};
+const exports={STORE,KEY,BASE,TABLE,digits,validUpc,validSku,validSegment,descriptorKey,rowKey,segmentKey,segmentPages,groupSegments,uniqueAnchors,completeLocationAnchors,descriptors,anchors,targets,request,matching,resolve,supplemental,api,list,submit,rect};
 if(typeof module==='object'&&module.exports)module.exports=exports;else root.PogPlacement=exports;
 })(globalThis);

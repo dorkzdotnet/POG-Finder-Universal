@@ -117,7 +117,7 @@ function mount(node,a){
     if(v)v.items.push(...rows);else{variants.push({d:p,sig,items:[...rows]});if(variants.length===1)setImage(temp,m)}
    }
    if(!variants.length){say('No selectable diagram locations in this segment. Go back and choose another.');return}
-   for(const v of variants)v.items=C.uniqueAnchors(v.items);
+   for(const v of variants)v.items=C.uniqueAnchors(C.completeLocationAnchors(v.items));
    options.replaceChildren();for(const [i,v] of variants.entries())options.append(new Option(variantLabel(v,i),String(i)));options.hidden=variants.length<2;options.value='0';
    if(preset){const i=variants.findIndex(v=>v.items.some(h=>C.rowKey(h)===C.rowKey(preset)));if(i>0){const v=variants[i],m=await raster(doc,v.d.page,v.d.crop,temp);if(disposed||seq!==token)return;setImage(temp,m);currentVariant=i;options.value=String(i)}}
    items=variants[currentVariant].items;updateLocationMenu();selectAnchor(preset?items.find(h=>C.rowKey(h)===C.rowKey(preset))||items.find(h=>h.sku===preset.sku&&h.upc===preset.upc&&h.location===preset.location)||null:null);

@@ -118,9 +118,19 @@ function supplemental(records,raw,format,rows,parser=root.Pog,skuMode=false){
  const out=[],seen=new Set();for(const p of chosen){
   const h=resolve(p,rows);if(!h)continue;
   const id=[rowKey(h),p.upc,p.sku].join('|');if(seen.has(id))continue;seen.add(id);
-  out.push({...h,sku:p.sku||'',upc:p.upc,name:'Associate-added product',note:'Approved placement · Shared with '+h.name,locations:[h.location],rows:[h.row],marks:[...h.marks],associatePlacement:true});
+  out.push({...h,sku:p.sku||'',upc:p.upc,name:'Associate-added product',note:'Approved placement · Shared with '+h.name,locations:[h.location],rows:[h.row],marks:[...h.marks],associatePlacement:true,sharedProduct:{name:h.name,sku:h.sku,upc:h.upc}});
  }
  return out;
+}
+// Keep the scanned identity separate from the verified planogram product.
+// All public product links and prices on a result card use this reference.
+function referenceProduct(h){return !h?null:h.associatePlacement?h.sharedProduct||null:h;}
+function referenceSku(h){return String(referenceProduct(h)?.sku||'');}
+function resultDetails(h){
+ const planogram=[h.pog,h.kind.toUpperCase()+' · '+(h.month||'Date not listed'),'Segment '+h.segment,'DBKey '+h.dbkey,'Page '+h.page,'Locations '+h.locations.join(', ')];
+ if(!h.associatePlacement)return [h.name,h.pog,h.kind.toUpperCase()+' · '+(h.month||'Date not listed'),'Segment '+h.segment,'SKU '+h.sku,'UPC '+h.upc,'DBKey '+h.dbkey,'Page '+h.page,'Locations '+h.locations.join(', ')];
+ const shared=referenceProduct(h);
+ return ['Associate-added product','Scanned UPC '+h.upc,'Scanned SKU '+(h.sku||'Not provided'),'','Shared planogram product',shared?.name||'Unknown','Shared SKU '+(shared?.sku||'Not available'),'POG UPC '+(shared?.upc||'Not available'),'',...planogram];
 }
 async function api(path,opts={},token=''){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
@@ -133,6 +143,6 @@ async function list(status='approved',token=''){
  const out=[];for(let offset=0;offset<10000;offset+=500){const chunk=await api(TABLE+'?store_id=eq.'+STORE+(status?'&status=eq.'+status:'')+'&select=*&order=created_at.desc&limit=500&offset='+offset,{},token);if(!Array.isArray(chunk))throw Error('Invalid placement list');out.push(...chunk);if(chunk.length<500)return out;}throw Error('Too many placement records');
 }
 async function submit(p){try{await api(TABLE,{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(p)});return 'Placement request sent to Brennan.'}catch(e){if(e.code==='23505')return 'A request for this UPC and location already exists.';throw e}}
-const exports={STORE,KEY,BASE,TABLE,digits,validUpc,validSku,validSegment,descriptorKey,rowKey,segmentKey,segmentPages,groupSegments,uniqueAnchors,stackedGlyphs,restoreStackedLocations,completeLocationAnchors,descriptors,anchors,targets,request,matching,resolve,supplemental,api,list,submit,rect};
+const exports={STORE,KEY,BASE,TABLE,digits,validUpc,validSku,validSegment,descriptorKey,rowKey,segmentKey,segmentPages,groupSegments,uniqueAnchors,stackedGlyphs,restoreStackedLocations,completeLocationAnchors,descriptors,anchors,targets,request,matching,resolve,supplemental,referenceProduct,referenceSku,resultDetails,api,list,submit,rect};
 if(typeof module==='object'&&module.exports)module.exports=exports;else root.PogPlacement=exports;
 })(globalThis);

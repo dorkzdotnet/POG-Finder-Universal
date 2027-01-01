@@ -28,3 +28,10 @@
 .floor-tools{display:flex;justify-content:center;gap:5px;padding:8px}
 .floor-tools button{flex:1 1 0;min-width:0;max-width:96px;min-height:44px;padding:8px 5px;white-space:nowrap}
 #floor-flip[aria-pressed="true"]{color:var(--teal);border-color:var(--teal)}
+
+/* Associate placements: a compact, explicit identity label above the shared item. */
+.compact-result #associate-label{margin-top:7px;font-size:12px;line-height:1.2;font-weight:700;color:var(--accent)}
+.compact-result #associate-label:not([hidden])+.product{margin-top:3px}
+#detail-scanned-link{display:block;text-align:center;margin:8px 0;color:var(--accent);font-weight:600;text-decoration:underline}
+
+#detail-scanned-link[hidden]{display:none!important}

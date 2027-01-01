@@ -12,6 +12,12 @@ assert.deepEqual(P.resolve(request,[a,b]),a);
 const moved={...a,dbkey:'456',segment:'1 of 4',location:'11',page:5};assert.equal(P.resolve(request,[moved,b]),moved);assert.equal(P.resolve(request,[moved,{...moved,location:'12'}]),null);assert.equal(P.resolve(request,[b]),null);
 const parser={keysFromScan:r=>[String(r).replace(/^0+/,'').slice(0,-1)]};
 const hits=P.supplemental([request],'196481040588','',[a,b],parser);assert.equal(hits.length,1);assert.equal(hits[0].sku,'5341723');assert.equal(hits[0].name,'Associate-added product');assert.deepEqual(hits[0].locations,['52']);
+assert.deepEqual(hits[0].sharedProduct,{name:a.name,sku:a.sku,upc:a.upc});
+assert.equal(hits[0].upc,request.upc);assert.equal(P.referenceSku(hits[0]),a.sku);assert.equal(P.referenceSku(a),a.sku);
+const noSku=P.supplemental([{...request,sku:null}],'196481040588','',[a,b],parser)[0];
+assert.equal(noSku.sku,'');assert.equal(P.referenceSku(noSku),a.sku);assert.equal(noSku.sharedProduct.name,a.name);
+assert.ok(P.resultDetails(hits[0]).includes('Scanned SKU 5341723'));assert.ok(P.resultDetails(hits[0]).includes('Shared SKU '+a.sku));assert.ok(P.resultDetails(noSku).includes('Scanned SKU Not provided'));
+assert.equal(a.name,'RED COLLAR');assert.equal(a.sku,'5363508'); // official index is unchanged
 assert.equal(P.supplemental([request],'5341723','',[a,b],parser,true).length,1);
 assert.equal(P.supplemental([request],'196481040588','',[b],parser).length,0);
 assert.equal(P.matching([request,{...request,upc:'196481040589'}],'0196481040580','',parser).length,0);

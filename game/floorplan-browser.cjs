@@ -29,12 +29,30 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
  await page.locator('#details').click();assert.match(await page.locator('#detail-body').innerText(),/SYNTHETIC PLANOGRAM/);await page.locator('#detail-modal .dialog-close').click();
  await page.locator('#floor-open').click();await page.locator('#floor-canvas').waitFor({state:'visible',timeout:30000});
  const size=await page.locator('#floor-canvas').evaluate(c=>({w:c.width,h:c.height,p:[...c.getContext('2d').getImageData(0,0,1,1).data]}));assert.ok(size.w>100&&size.h>100&&size.p[3]===255);
- await page.locator('#floor-plus').click();await page.locator('#floor-fit').click();await page.locator('#floor-modal .dialog-close').click();
+ const mapScale=()=>page.locator('#floor-canvas').evaluate(c=>new DOMMatrix(getComputedStyle(c).transform).a);
+ const flip=page.locator('#floor-flip');
+ await page.locator('#floor-fit').click();
+ await page.locator('#floor-plus').click();
+ const zoomed=await mapScale();assert.ok(zoomed>0,'initial map upright');
+ await flip.click();assert.equal(await flip.getAttribute('aria-pressed'),'true');
+ assert.ok(Math.abs((await mapScale())+zoomed)<.00001,'flip rotates the rendered map and retains zoom');
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('pog-universal-settings-v1')).floorFlipped),true);
+ await page.locator('#floor-fit').click();assert.ok(await mapScale()<0,'Fit does not change orientation');
+ await page.locator('#floor-modal .dialog-close').click();
+
  assert.equal(await page.locator('#floor-row').isVisible(),true);assert.equal(await page.locator('#floor-modal').isVisible(),false);
+ // Orientation persists even after a full reload, independently of segment selection.
+ await page.reload();await poll(()=>window.floorTest&&floorTest.record()?.index?.geometryRevision===2&&!floorTest.state.busy);
  // Same saved floorplan, but a POG with its segment notch omitted.
  await page.evaluate(()=>floorTest.prepare({code:'DDDD',segment:'2 of 2',month:'December 2026',kind:'inline',name:'SYNTHETIC MISSING NOTCH',pog:'SYNTHETIC PLANOGRAM',dbkey:'123',sku:'5364951',upc:'123456789012',locations:['1'],marks:[],page:1}));
  await page.locator('#floor-open').click();await page.locator('#floor-canvas').waitFor({state:'visible',timeout:30000});
  assert.match(await page.locator('#floor-map-status').innerText(),/Estimated segment/);
+ await page.locator('#floor-fit').click();
+ assert.equal(await flip.getAttribute('aria-pressed'),'true');assert.ok(await mapScale()<0,'saved flip applied on reopen/reload');
+ await flip.click();assert.ok(await mapScale()>0,'flip again restores upright view');
+ assert.equal(await flip.getAttribute('aria-pressed'),'false');
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('pog-universal-settings-v1')).floorFlipped),false);
+ console.log('Universal floorplan flip: 180 degree canvas rotation, same zoom, Fit, persistence across reload, restore passed');
  const estimated=await page.evaluate(()=>PogFloorplan.locate(floorTest.record().index,{code:'DDDD',segment:'2 of 2'}));
  assert.equal(estimated.estimated,true);assert.equal(estimated.precise,false);assert.ok(estimated.r[2]-estimated.r[0]<(estimated.boundaries[1]-estimated.boundaries[0])*.51);
  await page.locator('#floor-modal .dialog-close').click();

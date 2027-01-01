@@ -59,9 +59,9 @@ async function render(doc,index,match,canvas,style='hybrid',motion=true,isActive
   if(animate){const frame=now=>{if(!live()){cancel();return;}if(now-last>=40){last=now;paint(hue(now-began));}raf=requestAnimationFrame(frame);};raf=requestAnimationFrame(frame);}
  }catch(e){cancel();throw e;}
 }
-function gestures(host,canvas){
+function gestures(host,canvas,flipped=false){
  let zoom=1,fit=1,dx=0,dy=0,points=new Map(),previous=null;
- function redraw(){const w=canvas.width*fit*zoom,h=canvas.height*fit*zoom;const maxX=Math.max(0,(w-host.clientWidth)/2),maxY=Math.max(0,(h-host.clientHeight)/2);dx=Math.max(-maxX,Math.min(maxX,dx));dy=Math.max(-maxY,Math.min(maxY,dy));canvas.style.transform='translate(-50%,-50%) translate('+dx+'px,'+dy+'px) scale('+fit*zoom+')';}
+ function redraw(){const w=canvas.width*fit*zoom,h=canvas.height*fit*zoom;const maxX=Math.max(0,(w-host.clientWidth)/2),maxY=Math.max(0,(h-host.clientHeight)/2);dx=Math.max(-maxX,Math.min(maxX,dx));dy=Math.max(-maxY,Math.min(maxY,dy));canvas.style.transform='translate(-50%,-50%) translate('+dx+'px,'+dy+'px) scale('+fit*zoom+') rotate('+(flipped?180:0)+'deg)';}
  function reset(){fit=Math.min(host.clientWidth/canvas.width,host.clientHeight/canvas.height);if(!(fit>0))return;zoom=1;dx=dy=0;points.clear();previous=null;redraw();}
  function change(f,x=host.clientWidth/2,y=host.clientHeight/2){const z=Math.max(1,Math.min(10,zoom*f)),ratio=z/zoom;dx=(dx-(x-host.clientWidth/2))*ratio+x-host.clientWidth/2;dy=(dy-(y-host.clientHeight/2))*ratio+y-host.clientHeight/2;zoom=z;redraw();}
  function state(){const a=[...points.values()];if(!a.length)return null;return a.length===1?{x:a[0][0],y:a[0][1],d:0}:{x:(a[0][0]+a[1][0])/2,y:(a[0][1]+a[1][1])/2,d:Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])};}
@@ -69,7 +69,10 @@ function gestures(host,canvas){
  host.addEventListener('pointermove',e=>{if(!points.has(e.pointerId))return;points.set(e.pointerId,[e.clientX,e.clientY]);const s=state();if(previous){dx+=s.x-previous.x;dy+=s.y-previous.y;if(s.d&&previous.d){const b=host.getBoundingClientRect();change(s.d/previous.d,s.x-b.left,s.y-b.top);}redraw();}previous=s;});
  const up=e=>{points.delete(e.pointerId);previous=state();};host.addEventListener('pointerup',up);host.addEventListener('pointercancel',up);host.addEventListener('lostpointercapture',up);
  host.addEventListener('wheel',e=>{e.preventDefault();const b=host.getBoundingClientRect();change(Math.exp(-e.deltaY*.002),e.clientX-b.left,e.clientY-b.top);},{passive:false});
- return {reset,in:()=>change(1.4),out:()=>change(1/1.4)};
+ // Rotate the entire rendered PDF and spotlight as a unit. Keep the same map
+ // point at the centre of the viewport (including after panning while zoomed).
+ function flip(){flipped=!flipped;dx=-dx;dy=-dy;points.clear();previous=null;redraw();return flipped;}
+ return {reset,in:()=>change(1.4),out:()=>change(1/1.4),flip};
 }
 root.PogFloorplanView={render,gestures,stop};
 })(globalThis);

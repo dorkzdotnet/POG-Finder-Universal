@@ -27,7 +27,9 @@ $('floor-file-button').onclick=()=>{$('floor-file').value='';$('floor-file').cli
 $('floor-profile-button').onclick=()=>{$('floor-profile').value='';$('floor-profile').click();};
 $('floor-file').onchange=e=>floorImport(e.target.files[0],false);$('floor-profile').onchange=e=>floorImport(e.target.files[0],true);
 $('floor-remove').onclick=async()=>{if(floorBusy||!confirm('Remove this saved floorplan? Your aisle numbering profile will be kept.'))return;try{prefs.autoFloorplan=false;savePrefs();await floorWrite({profile:floorRecord?.profile||null,file:null,index:null});floorSyncStatus='Automatic map updates paused.';floorResult(getHit());floorInfo();}catch(e){notice('Could not remove floorplan',String(e.message||e));}};
-const floorCanvas=$('floor-canvas'),floorGestures=PogFloorplanView.gestures($('floor-view'),floorCanvas);
+const floorCanvas=$('floor-canvas'),floorGestures=PogFloorplanView.gestures($('floor-view'),floorCanvas,prefs.floorFlipped===true);
+const floorFlip=$('floor-flip');floorFlip.setAttribute('aria-pressed',String(prefs.floorFlipped===true));
+floorFlip.onclick=()=>{prefs.floorFlipped=floorGestures.flip();floorFlip.setAttribute('aria-pressed',String(prefs.floorFlipped));savePrefs();};
 $('floor-fit').onclick=floorGestures.reset;$('floor-plus').onclick=floorGestures.in;$('floor-minus').onclick=floorGestures.out;
 $('floor-open').onclick=async()=>{const h=getHit(),m=floorMatch(h),record=floorRecord;if(!m||m.ambiguous||!record?.file)return;
  const seq=++floorSeq;let doc;show('floor-canvas',false);say('floor-map-title',(m.aisle?'Aisle '+m.aisle+' · ':'')+h.code);say('floor-map-status',(m.outdated?'Outdated map · Last known location · ':!m.date?'Map date unknown · ':'')+(m.precise?'Segment identified':m.estimated?'Estimated segment':'POG placement (segment not confirmed)')+(m.date?' · '+m.date:''));modal('floor-modal',true);

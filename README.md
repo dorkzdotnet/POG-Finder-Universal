@@ -97,3 +97,7 @@ If the segment count is known and the fixture-facing side is established, select
 - Type opens a dedicated numeric SKU/UPC dialog with a visible Go button and synchronous focus rather than changing the hardware-scanner field.
 - Enter/Go searches immediately. On iOS, the keyboard Done/checkmark (blur or observed keyboard dismissal) submits a valid code; partial input stays editable and Cancel dismisses without searching.
 - The camera and hardware-scanner field/lookup remain unchanged.
+
+### Universal v1.36 — floorplan flip
+
+- Flip turns the entire floorplan and location spotlight 180° without changing aisle numbering or segment geometry. Zoom and the viewport centre are retained. Orientation is saved on the device and Fit preserves it.

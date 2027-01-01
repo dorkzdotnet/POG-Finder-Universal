@@ -1,35 +1,55 @@
 // Supplemental placements: official lookups always win, no changes to saved indexes.
 const PL=PogPlacement;
-let placementRows=[],placementTime=0,placementAttempt=0,placementSync=null,placementPicker=null,placementUnknownRaw='',placementCameraRaw='',placementShelfCapture=null;
+const PL_CAMERA_INTERVAL=2500,PL_CAMERA_FRESH=3500,PL_BACKGROUND_INTERVAL=30000;
+let placementRows=[],placementTime=0,placementAttempt=0,placementSync=null,placementPicker=null,placementUnknownRaw='',placementCameraRaw='',placementShelfCapture=null,placementEpoch=0,placementCameraAttempt=0,placementCameraGeneration=0,placementCameraChecked=false;
 function placementAllRows(){return ['inline','planner'].flatMap(kind=>(state[kind]?.hits||[]).map(h=>({...h,kind})))}
 function placementIndices(){return ['inline','planner'].map(k=>state[k]).filter(Boolean)}
-function placementLookup(raw,format='',skuMode=false){
- if(!navigator.onLine)return [];
- if(Date.now()-placementTime>=30000){void placementRefresh();return [];}
- if(!placementRows.length||floorRecord?.index?.storeId!==PL.STORE)return [];
+function placementEnabled(){return floorRecord?.index?.storeId===PL.STORE}
+function placementLookup(raw,format='',skuMode=false,maxAge=PL_BACKGROUND_INTERVAL){
+ if(!navigator.onLine||!placementTime||Date.now()-placementTime>=maxAge||!placementRows.length||!placementEnabled())return [];
  const found=skuMode?placementRows.some(p=>p.sku===String(raw).trim()):PL.matching(placementRows,raw,format,Pog).length;
- const hits=found?PL.supplemental(placementRows,raw,format,placementAllRows(),Pog,skuMode):[];
- return hits;
+ return found?PL.supplemental(placementRows,raw,format,placementAllRows(),Pog,skuMode):[];
 }
 function placementRefresh(force=false){
  if(placementSync)return placementSync;
- if(!force&&Date.now()-Math.max(placementTime,placementAttempt)<30000)return Promise.resolve();
- if(!navigator.onLine)return Promise.resolve();
- placementAttempt=Date.now();const work=PL.list().then(rows=>{placementRows=rows;placementTime=Date.now();}).catch(()=>{});
+ if(!navigator.onLine){placementRows=[];placementTime=0;return Promise.resolve(false)}
+ if(!force&&Date.now()-Math.max(placementTime,placementAttempt)<PL_BACKGROUND_INTERVAL)return Promise.resolve(!!placementTime);
+ placementAttempt=Date.now();
+ // Explicit misses always query the approved-only endpoint. Never treat a
+ // previously fetched empty list as evidence that the UPC is still unknown.
+ const work=PL.list().then(rows=>{placementRows=rows;placementTime=Date.now();return true}).catch(()=>{placementRows=[];placementTime=0;return false});
  placementSync=work;work.finally(()=>{if(placementSync===work)placementSync=null});return work;
 }
 function placementUnknown(raw,format,skuMode){
- placementUnknownRaw=skuMode?'':PL.digits(raw);
- show('placement-request',!skuMode&&PL.validUpc(raw));
- void placementRefresh().then(()=>{
-  if(state.busy||state.raw!==raw||state.results.length||$('empty').hidden||!$('placement-modal').hidden)return;
+ const seq=++placementEpoch;placementUnknownRaw='';show('placement-request',false);
+ const current=()=>seq===placementEpoch&&!state.busy&&state.raw===raw&&!state.results.length&&!$('empty').hidden&&$('placement-modal').hidden;
+ const missing=()=>{say('status','Not found · '+raw);say('empty-title','No location found');say('empty-copy','No matching '+(skuMode?'SKU':'UPC')+' in the imported planograms or approved placements.');if(!skuMode&&PL.validUpc(raw)){placementUnknownRaw=PL.digits(raw);show('placement-request')}};
+ if(!placementEnabled()){say('status','Not found · '+raw);say('empty-copy','No matching product in the imported planograms. Store 1518’s floorplan is needed for associate placements.');return;}
+ say('empty-title','Checking approved placements…');say('empty-copy','Looking for recently approved associate locations.');say('status','Checking approved placements · '+raw);
+ void placementRefresh(true).then(ok=>{
+  if(!current())return;
+  if(!ok){say('empty-title','Could not check approved placements');say('empty-copy','Check your internet connection and scan again.');say('status','Placement sync unavailable · '+raw);return}
   const hits=placementLookup(raw,format,skuMode);
-  if(hits.length){state.results=hits;state.selected=0;state.kind=hits[0].kind;state.whole=false;display(true);ready()}
+  if(hits.length){state.results=hits;state.selected=0;state.kind=hits[0].kind;state.whole=false;display(true);ready()}else missing();
  });
 }
-function placementClear(){placementUnknownRaw='';show('placement-request',false)}
-function placementCameraClear(){placementCameraRaw='';show('camera-placement-request',false)}
-function placementCameraRejected(raw){if(!placementShelfCapture&&PL.validUpc(raw)){placementCameraRaw=PL.digits(raw);show('camera-placement-request');void placementRefresh()}}
+function placementClear(){++placementEpoch;placementUnknownRaw='';show('placement-request',false)}
+function placementCameraClear(){++placementCameraGeneration;placementCameraRaw='';placementCameraAttempt=0;placementCameraChecked=false;show('camera-placement-request',false)}
+function placementCameraRejected(raw){
+ if(placementShelfCapture||!PL.validUpc(raw)||!placementEnabled())return '';
+ const code=PL.digits(raw),now=performance.now(),seq=placementCameraGeneration;
+ if(code!==placementCameraRaw){placementCameraRaw=code;placementCameraChecked=false;show('camera-placement-request',false)}
+ if(!placementCameraAttempt||now-placementCameraAttempt>=PL_CAMERA_INTERVAL){
+  placementCameraAttempt=now||1;placementCameraChecked=false;show('camera-placement-request',false);
+  void placementRefresh(true).then(ok=>{
+   if(seq!==placementCameraGeneration||$('camera-modal').hidden||placementShelfCapture)return;
+   placementCameraChecked=ok;show('camera-placement-request',ok&&!placementLookup(placementCameraRaw,'',false,PL_CAMERA_FRESH).length);
+  });
+ }
+ if(placementCameraChecked&&placementTime&&Date.now()-placementTime<PL_CAMERA_FRESH){show('camera-placement-request',!placementLookup(code,'',false,PL_CAMERA_FRESH).length);return '✕ Not on file · '+code+' · Keep scanning'}
+ if(!navigator.onLine||!placementSync&&!placementTime)return 'Could not check approved placements · Check connection';
+ return 'Checking approved placements · '+code;
+}
 function placementOfficialRows(raw){
  const all=placementAllRows(),idx=placementIndices(),hit=PL.validSku(raw)?Pog.lookupSku(raw,idx):Pog.lookup(raw,'',idx);
  const match=new Set(hit.flatMap(h=>h.locations.map(location=>[h.kind,h.dbkey,h.sku,h.page,location].join('|'))));
@@ -54,5 +74,5 @@ function placementClose(){placementPicker?.dispose();placementPicker=null}
 $('placement-request').onclick=()=>startPlacement(placementUnknownRaw);
 $('camera-placement-request').onclick=()=>{const raw=placementCameraRaw;closeCamera();startPlacement(raw)};
 window.addEventListener('online',()=>void placementRefresh(true));
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)void placementRefresh()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(placementUnknownRaw&&state.raw&&!state.results.length&&!state.busy&&$('placement-modal').hidden&&$('camera-modal').hidden)placementUnknown(state.raw,'',state.skuInput);else void placementRefresh()});
 void placementRefresh();

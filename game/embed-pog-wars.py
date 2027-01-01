@@ -146,12 +146,12 @@ replace_once('<div class="modal" id="settings-modal"', '<div class="modal" id="p
 replace_once("function modal(id,open){if(id==='floor-modal'", "function modal(id,open){if(id==='placement-modal'&&!open)placementClose();if(id==='floor-modal'")
 replace_once("function emptyView(title,body){clearPrice();", "function emptyView(title,body){placementClear();clearPrice();")
 replace_once("function submit(value,format='',keyboard=true){if(state.busy)return;", "function submit(value,format='',keyboard=true){if(state.busy)return;placementClear();")
-replace_once("state.selected=0;state.whole=false;\n if(!state.results.length){", "state.selected=0;state.whole=false;\n if(!state.results.length)state.results=placementLookup(raw,format,state.skuInput);\n if(!state.results.length){")
 replace_once("say('status','Not found · '+raw);ready();return}", "say('status','Not found · '+raw);placementUnknown(raw,format,state.skuInput);ready();return}")
-replace_once("function indexedCameraResult(results){return results.find(r=>Pog.lookup(r.rawValue,r.format,['inline','planner'].map(k=>state[k]).filter(Boolean)).length)}", "function indexedCameraResult(results){return results.find(r=>Pog.lookup(r.rawValue,r.format,['inline','planner'].map(k=>state[k]).filter(Boolean)).length||(typeof placementLookup==='function'&&!placementShelfCapture&&placementLookup(r.rawValue,r.format).length))}")
-replace_once("lastUnknownAt=performance.now();guide('#ff3b42');", "lastUnknownAt=performance.now();if(typeof placementCameraRejected==='function')placementCameraRejected(results[0].rawValue);guide('#ff3b42');")
+replace_once("function indexedCameraResult(results){return results.find(r=>Pog.lookup(r.rawValue,r.format,['inline','planner'].map(k=>state[k]).filter(Boolean)).length)}", "function indexedCameraResult(results){return results.find(r=>Pog.lookup(r.rawValue,r.format,['inline','planner'].map(k=>state[k]).filter(Boolean)).length||(typeof placementLookup==='function'&&!placementShelfCapture&&placementLookup(r.rawValue,r.format,false,PL_CAMERA_FRESH).length))}")
+replace_once("lastUnknownAt=performance.now();guide('#ff3b42');", "lastUnknownAt=performance.now();const placementStatus=typeof placementCameraRejected==='function'?placementCameraRejected(results[0].rawValue):'';guide('#ff3b42');")
+replace_once("say('camera-status','✕ Not on file · '+results[0].rawValue+' · Keep scanning');", "say('camera-status',placementStatus||'✕ Not on file · '+results[0].rawValue+' · Keep scanning');")
 replace_once("function closeCamera(){stopCamera();modal('camera-modal',false)}", "function closeCamera(){placementCameraClear();placementShelfCapture=null;stopCamera();modal('camera-modal',false)}")
-replace_once("async function startCamera(){stopCamera();", "async function startCamera(){placementCameraClear();void placementRefresh();stopCamera();")
+replace_once("async function startCamera(){stopCamera();", "async function startCamera(){placementCameraClear();void placementRefresh(true);stopCamera();")
 replace_once("closeCamera();submit(result.rawValue,result.format,false);", "const shelfCallback=placementShelfCapture;closeCamera();if(shelfCallback)shelfCallback(result.rawValue);else submit(result.rawValue,result.format,false);")
 
 begin=html.index('async function decodeCanvas(){')
@@ -166,9 +166,9 @@ start=html.rfind('<script',0,html.index(needle));assert start>=0
 html=html[:start]+'<script>\n'+engine+'\n'+orbit+'\n'+floor_core+'\n'+floor_view+'\n'+floor_remote+'\n'+placement_core+'\n'+placement_picker+'\n</script>\n'+html[start:]
 html=html.replace(needle,hook+'\n'+floor_hook+'\n'+placement_hook+'\n'+needle,1)
 html=html.replace('https://proxy.cors.dev; object-src', 'https://proxy.cors.dev https://sypbbocvdbqjkzdpbdty.supabase.co; object-src',1)
-html=html.replace('Universal Edition v1.19','Universal Edition v1.40').replace('Universal v1.19','Universal v1.40')
+html=html.replace('Universal Edition v1.19','Universal Edition v1.41').replace('Universal v1.19','Universal v1.41')
 assert 'class TapGate' in html and 'function openWars()' in html
-assert 'Universal v1.40' in html
+assert 'Universal v1.41' in html
 # Explicitly suspend the expensive POG background while the overlay owns the screen.
 old='function animation(now){drawFrame(now);requestAnimationFrame(animation)}'
 assert html.count(old)==1

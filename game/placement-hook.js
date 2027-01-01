@@ -1,21 +1,21 @@
 // Supplemental placements: official lookups always win, no changes to saved indexes.
 const PL=PogPlacement;
 let placementRows=[],placementTime=0,placementAttempt=0,placementSync=null,placementPicker=null,placementUnknownRaw='',placementCameraRaw='',placementShelfCapture=null;
-try{const cache=JSON.parse(localStorage.getItem('pog-approved-placements-1518')||'null');if(cache&&Date.now()-cache.time<86400000&&Array.isArray(cache.rows)){placementRows=cache.rows;placementTime=cache.time}}catch{}
 function placementAllRows(){return ['inline','planner'].flatMap(kind=>(state[kind]?.hits||[]).map(h=>({...h,kind})))}
 function placementIndices(){return ['inline','planner'].map(k=>state[k]).filter(Boolean)}
 function placementLookup(raw,format='',skuMode=false){
- if(navigator.onLine&&Date.now()-placementTime>=30000){void placementRefresh();return [];}
- if(!placementRows.length||floorRecord?.index?.storeId!==PL.STORE||Date.now()-placementTime>86400000)return [];
+ if(!navigator.onLine)return [];
+ if(Date.now()-placementTime>=30000){void placementRefresh();return [];}
+ if(!placementRows.length||floorRecord?.index?.storeId!==PL.STORE)return [];
  const found=skuMode?placementRows.some(p=>p.sku===String(raw).trim()):PL.matching(placementRows,raw,format,Pog).length;
  const hits=found?PL.supplemental(placementRows,raw,format,placementAllRows(),Pog,skuMode):[];
- if(!navigator.onLine)for(const h of hits)h.note+=' · Offline saved placement';return hits;
+ return hits;
 }
 function placementRefresh(force=false){
  if(placementSync)return placementSync;
  if(!force&&Date.now()-Math.max(placementTime,placementAttempt)<30000)return Promise.resolve();
  if(!navigator.onLine)return Promise.resolve();
- placementAttempt=Date.now();const work=PL.list().then(rows=>{placementRows=rows;placementTime=Date.now();try{localStorage.setItem('pog-approved-placements-1518',JSON.stringify({rows,time:placementTime}))}catch{}}).catch(()=>{});
+ placementAttempt=Date.now();const work=PL.list().then(rows=>{placementRows=rows;placementTime=Date.now();}).catch(()=>{});
  placementSync=work;work.finally(()=>{if(placementSync===work)placementSync=null});return work;
 }
 function placementUnknown(raw,format,skuMode){

@@ -79,4 +79,7 @@ The tested v1.28 mechanics are now ranked with Android on the same ruleset. Hunt
 Power caps at 10 and rate at 8; boss coin rewards no longer guarantee an affordable upgrade. Hunters start at 35 HP at level 10 with faster health growth. New boss patterns: curtains with safe gaps, finite homing missiles, mines, vortex bursts, double sweeps, paired attacks from level 15, and harder boss health scaling after level 10. Three leaderboard rulesets remain separate; new games are balanced-v3.
 
 ### Universal v1.31 — floorplan segment direction
-The printed fixture arrow identifies the segment-1 end. Segment bounds are now selected away from the arrow, including mirrored shelves and split POG ranges. The cached index stores the original arrow direction, so the fix applies to previously indexed maps without re-importing any PDF. No change to scans, aisle assignments or POG WARS.
+An initial correction reversed the arrow-based segment direction. Superseded by the customer-facing geometry in v1.32.
+
+### Universal v1.32 — customer-facing floorplan segment order
+Segment 1 is the leftmost section when standing in the aisle and facing the shelf. The physical side of the matched aisle/fixture label determines order for horizontal and vertical shelves, not the printed arrow. The original PDF is reindexed locally on upgrade with the saved aisle profile; old numbered-fixture caches can already resolve segment order using saved marker coordinates. When orientation or notches are uncertain, highlight the whole POG rather than claim an exact segment. The December 27 regression tests cover DTPL aisle 5 segment 7 and CG3Z aisle 16 segment 1.

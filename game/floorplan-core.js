@@ -46,19 +46,26 @@ function build(g,profile=null){
  const candidates=rects.filter(o=>o.r[2]-o.r[0]>=3&&o.r[3]-o.r[1]>=3&&area(o.r)>=18);
  // Exclude title block and virtual list using the printed floorplan metadata zone.
  const meta=labels.filter(l=>/^(?:Live Date:|Confidential\s*-|Name:\s*\d+\s+DBKey:|VIRTUAL POGS:)/i.test(l.text));const edge=meta.length?Math.min(...meta.map(l=>l.r[1])):height*.9;
- // A numbered fixture must bind to a shelf row spanning its printed footage.
- // Match the shelf edge, not simply the nearest label: displays across an aisle are not that shelf.
- const shelves=markers.filter(a=>a.id.startsWith('A')&&a.horizontal).map(a=>{
-  const lo=a.p[0]-a.feet*scale/2,hi=a.p[0]+a.feet*scale/2,groups=[];
-  for(const q of candidates){const r=q.r,overlap=Math.min(hi,r[2])-Math.max(lo,r[0]);if(overlap<=0||r[2]-r[0]<5||r[3]-r[1]>22||r[3]-r[1]<3)continue;
-   const y=a.p[1]<r[1]?r[1]:a.p[1]>r[3]?r[3]:NaN,dist=Math.abs(y-a.p[1]);if(!Number.isFinite(dist)||dist>21*width/792)continue;
-   let gr=groups.find(z=>Math.abs(z.y-y)<1.25);if(!gr){gr={y,dist,intervals:[]};groups.push(gr);}
-   gr.intervals.push([Math.max(lo,r[0]),Math.min(hi,r[2])]);
+ // Associate aisle-side fixture labels with the shelf edge spanning their printed footage.
+ // Use the same edge-matching policy as before for numbered rows, and allow perimeter
+ // fixtures on either axis when their geometry establishes the customer-facing edge.
+ const shelves=markers.filter(a=>a.id.startsWith('A')||a.id.startsWith('P')).map(a=>{
+  const axis=a.horizontal?0:1,other=1-axis,lo=a.p[axis]-a.feet*scale/2,hi=a.p[axis]+a.feet*scale/2,groups=[];
+  for(const q of candidates){const r=q.r,overlap=Math.min(hi,r[axis+2])-Math.max(lo,r[axis]);if(overlap<=0||r[axis+2]-r[axis]<5||r[other+2]-r[other]>22||r[other+2]-r[other]<3)continue;
+   const edgePos=a.p[other]<r[other]?r[other]:a.p[other]>r[other+2]?r[other+2]:NaN,dist=Math.abs(edgePos-a.p[other]);if(!Number.isFinite(dist)||dist>21*width/792)continue;
+   let gr=groups.find(z=>Math.abs(z.edgePos-edgePos)<1.25);if(!gr){gr={edgePos,dist,intervals:[]};groups.push(gr);}
+   gr.intervals.push([Math.max(lo,r[axis]),Math.min(hi,r[axis+2])]);
   }
   for(const gr of groups){let end=lo,len=0;for(const [x,y] of gr.intervals.sort((a,b)=>a[0]-b[0])){len+=Math.max(0,y-Math.max(x,end));end=Math.max(end,y);}gr.coverage=len/(hi-lo);}
   const groupsOK=groups.filter(z=>z.coverage>=.75).sort((a,b)=>a.dist-b.dist||b.coverage-a.coverage);
-  return groupsOK.length?{a,lo,hi,y:groupsOK[0].y}:null;
+  return groupsOK.length?{a,axis,lo,hi,edgePos:groupsOK[0].edgePos}:null;
  }).filter(Boolean);
+ function matchedFixture(r,axis,prefix){
+  const other=1-axis;
+  const scored=shelves.filter(z=>z.a.id.startsWith(prefix)&&z.axis===axis&&Math.abs(center(r)[axis]-z.a.p[axis])<=z.a.feet*scale/2+2&&Math.min(Math.abs(r[other]-z.edgePos),Math.abs(r[other+2]-z.edgePos))<=1.4).map(z=>({a:z.a,d:Math.abs(z.edgePos-z.a.p[other])})).sort((a,b)=>a.d-b.d);
+  const first=scored[0],second=scored.find(z=>z.a.id!==first?.a.id||sideOrder(axis,r,z.a.p)!==sideOrder(axis,r,first.a.p));
+  return {marker:first&&(!second||second.d-first.d>1.2)?first.a:null,ambiguous:!!first&&!!second&&second.d-first.d<=1.2};
+ }
  const placements=[];
  function selectRect(p){for(let i=candidates.length-1;i>=0;i--){const q=candidates[i];if(q.r[1]<edge&&inside(q.r,p,.35))return q.r;}return null;}
  for(const l of labels){
@@ -73,22 +80,49 @@ function build(g,profile=null){
    const text=labels.filter(a=>inside(r,a.mid,.3)&&!markerPattern.test(a.text)).map(a=>a.text).join(' ');
    const seg=text.match(/Segs?\s*:\s*(\d+)\s*[-–]\s*(\d+)\s*of\s*(\d+)/i);
    const horizontal=(r[2]-r[0])>=(r[3]-r[1]);
-   const scored=shelves.filter(z=>horizontal&&Math.abs(center(r)[0]-z.a.p[0])<=z.a.feet*scale/2+2&&Math.min(Math.abs(r[1]-z.y),Math.abs(r[3]-z.y))<=1.4).map(z=>({a:z.a,d:Math.abs(z.y-z.a.p[1])})).sort((a,b)=>a.d-b.d);
-   const first=scored[0],second=scored.find(z=>z.a.id!==first?.a.id);
-   const fixture=first&&(!second||second.d-first.d>1.2)?first.a:null;
    const axis=horizontal?0:1,other=1-axis;
+   const numbered=matchedFixture(r,axis,'A'),fixture=numbered.marker;
+   const perimeter=!fixture&&!numbered.ambiguous?matchedFixture(r,axis,'P').marker:null;
+   const facing=fixture||perimeter;
+   const segmentOrder=facing?sideOrder(axis,r,facing.p):0;
    const marks=[r[axis],r[axis+2]];
    for(const t of ticks){const c=center(t),len=t[other+2]-t[other],gap=Math.min(Math.abs(c[other]-r[other]),Math.abs(c[other]-r[other+2]));if(len>.65&&t[axis+2]-t[axis]<.65&&gap<=5&&c[axis]>r[axis]+1&&c[axis]<r[axis+2]-1)marks.push(c[axis]);}
    marks.sort((a,b)=>a-b);const boundaries=marks.filter((v,i)=>i===0||v-marks[i-1]>1);
-   // Direction from a nearby printed fixture marker. Unnumbered walls are eligible too.
-   const dir=fixture?.dir||markers.filter(a=>a.id.startsWith('P')&&a.dir&&a.horizontal===horizontal&&(a.p[axis]>=r[axis]-3&&a.p[axis]<=r[axis+2]+3||Math.abs(center(r)[axis]-a.p[axis])<=a.feet*scale/2+3*scale)&&Math.min(Math.abs(a.p[other]-r[other]),Math.abs(a.p[other]-r[other+2]))<=4.3*scale).sort((a,b)=>Math.abs(a.p[other]-center(r)[other])-Math.abs(b.p[other]-center(r)[other]))[0]?.dir||0;
-   placements.push({code,r,aisle:fixture?.aisle||null,fixture:fixture?.id||null,range:seg?[+seg[1],+seg[2],+seg[3]]:null,axis,dir,boundaries,text});
+   // Retain the printed arrow for diagnostics only. Segment order is determined by
+   // the location of the aisle-side fixture label, not the direction it points.
+   placements.push({code,r,aisle:fixture?.aisle||null,fixture:fixture?.id||null,range:seg?[+seg[1],+seg[2],+seg[3]]:null,axis,dir:facing?.dir||0,segmentOrder,boundaries,text});
   }
  }
  if(placements.length<5||markers.length<2)throw Error('No supported vector floorplan found. Use the original searchable floorplan PDF, not a screenshot.');
  const mapRects=placements.map(z=>z.r).concat(markers.map(z=>z.r)),pad=18*width/792;
  const crop=[clamp(Math.min(...mapRects.map(r=>r[0]))-pad,0,width),clamp(Math.min(...mapRects.map(r=>r[1]))-pad,0,height),clamp(Math.max(...mapRects.map(r=>r[2]))+pad,0,width),clamp(Math.max(...mapRects.map(r=>r[3]))+pad,0,height)];
- return {version:1,date,storeId,width,height,crop,placements,markers:markers.filter(m=>m.aisle).sort((a,b)=>b.feet-a.feet).filter((m,i,a)=>a.findIndex(z=>z.id===m.id)===i)};
+ return {version:1,geometryRevision:2,date,storeId,width,height,crop,placements,markers:markers.filter(m=>m.aisle).sort((a,b)=>b.feet-a.feet).filter((m,i,a)=>a.findIndex(z=>z.id===m.id)===i)};
+}
+// For a viewer facing the shelf, segment 1 is always their leftmost segment.
+// On a map with y increasing down: standing BELOW a horizontal shelf starts
+// at map-left; standing ABOVE starts at map-right. A vertical shelf starts
+// at map-top when standing LEFT, and at map-bottom when standing RIGHT.
+function sideOrder(axis,r,p){
+ if((axis!==0&&axis!==1)||!Array.isArray(r)||!Array.isArray(p)||r.length!==4||p.length!==2||!r.every(Number.isFinite)||!p.every(Number.isFinite))return 0;
+ const other=1-axis,side=p[other]<r[other]-.25?-1:p[other]>r[other+2]+.25?1:0;
+ return side===0?0:axis===0?side:-side;
+}
+function placementOrder(index,z){
+ if(Object.hasOwn(z,'segmentOrder'))return z.segmentOrder===1||z.segmentOrder===-1?z.segmentOrder:0;
+ // v1 cached numbered fixtures already retain the aisle marker's position.
+ // Trust only a matching, spatially plausible marker. Legacy wall indexes did
+ // not retain perimeter markers: show the whole POG until reindexed locally.
+ if(!z.fixture||!Array.isArray(index.markers)||!Number.isFinite(index.width)||index.width<=0)return 0;
+ const axis=z.axis,other=1-axis,r=z.r;if(axis!==0&&axis!==1)return 0;
+ const orders=new Set();
+ for(const a of index.markers){
+  if(a.id!==z.fixture||a.horizontal!==(axis===0)||!Array.isArray(a.p)||!Number.isFinite(a.feet)||a.feet<=0)continue;
+  if(Math.abs(center(r)[axis]-a.p[axis])>a.feet*5.01*index.width/792/2+3)continue;
+  const gap=Math.min(Math.abs(a.p[other]-r[other]),Math.abs(a.p[other]-r[other+2]));
+  if(gap>21*index.width/792+1.4)continue;
+  const order=sideOrder(axis,r,a.p);if(order)orders.add(order);
+ }
+ return orders.size===1?[...orders][0]:0;
 }
 function locate(index,hit){
  if(!index||!hit)return null;
@@ -101,12 +135,11 @@ function locate(index,hit){
  if(matches.length!==1)return {ambiguous:true};
  const z=matches[0],r=z.r.slice(),count=z.range?z.range[1]-z.range[0]+1:total,part=z.range?seg-z.range[0]+1:seg;
  let precise=count===1;
- // The printed fixture arrow points toward the segment-1 end (not toward increasing segment numbers).
- // Keep dir as the raw arrow vector in the saved index so existing downloaded maps work without reindexing.
- if(z.dir&&count>1&&part>=1&&part<=count&&z.boundaries.length===count+1){const i=z.dir<0?part-1:count-part;r[z.axis]=z.boundaries[i];r[z.axis+2]=z.boundaries[i+1];precise=true;}
+ const order=placementOrder(index,z);
+ if(order&&count>1&&part>=1&&part<=count&&z.boundaries.length===count+1){const i=order>0?part-1:count-part;r[z.axis]=z.boundaries[i];r[z.axis+2]=z.boundaries[i+1];precise=true;}
  const months=['january','february','march','april','may','june','july','august','september','october','november','december'],date=String(hit.month||'').match(/([A-Za-z]+)\s+(\d{4})/),mi=date?months.indexOf(date[1].toLowerCase()):-1;
  const outdated=!!(index.date&&mi>=0&&index.date.slice(0,7)<date[2]+'-'+String(mi+1).padStart(2,'0'));
  return {...z,r,precise,outdated,date:index.date};
 }
-const api={geometry,build,locate,validProfile};if(typeof module==='object'&&module.exports)module.exports=api;else root.PogFloorplan=api;
+const api={geometry,build,locate,validProfile,sideOrder,placementOrder};if(typeof module==='object'&&module.exports)module.exports=api;else root.PogFloorplan=api;
 })(typeof globalThis==='object'?globalThis:this);

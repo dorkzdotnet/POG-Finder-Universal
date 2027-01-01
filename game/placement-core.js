@@ -14,6 +14,45 @@ const segmentKey=h=>[h.kind,h.code,h.dbkey,h.segment,h.month||'',boxKey(h.crop)]
 function segmentPages(ds,d){const key=segmentKey(d),seen=new Set(),out=[];for(const p of [descriptor(d),...ds])if(segmentKey(p)===key&&!seen.has(descriptorKey(p))){seen.add(descriptorKey(p));out.push(p)}return out}
 function groupSegments(ds){const seen=new Set();return ds.filter(d=>{const k=segmentKey(d);if(seen.has(k))return false;seen.add(k);return true})}
 function uniqueAnchors(rows){const seen=new Set();return rows.filter(h=>{const key=[h.sku,h.upc,h.location,...h.marks.map(boxKey).sort()].join('|');if(seen.has(key))return false;seen.add(key);return true})}
+// PDF text often stores a vertical location label as separate glyphs. Recover
+// complete labels without asking users to rebuild the existing barcode index.
+function stackedGlyphs(content,viewport,crop){
+ const [l,t,r,b]=rect(crop),m=viewport.transform,seen=new Set(),glyphs=[];
+ for(const it of content.items||[]){
+  if(!/^\d$/.test(it.str?.trim())||!it.transform)continue;
+  const [a,z,c,d,e,f]=it.transform,h=(Math.abs(it.height)||Math.hypot(c,d))*.93,w=it.width;
+  if(!(h>=1.6&&w>=.5)||Math.abs(m[1]*a+m[3]*z)>=Math.max(.1,Math.abs(m[0]*a+m[2]*z)*.12))continue;
+  const x=m[0]*e+m[2]*f+m[4],y=m[1]*e+m[3]*f+m[5],top=y-h*.83/.93,bot=y+h*.10/.93;
+  if(x+w/2<l||x+w/2>r||(top+bot)/2<t||(top+bot)/2>b)continue;
+  const key=it.str.trim()+'|'+Math.round(x*5)+'|'+Math.round(top*5);if(seen.has(key))continue;seen.add(key);
+  glyphs.push({label:it.str.trim(),x,y:top,w,h,r:[x,top,x+w,bot]});
+ }
+ const adjacent=(a,dir)=>{
+  let best=null,gap=Infinity;
+  for(const z of glyphs){if(z===a)continue;const dy=(z.y-a.y)*dir;if(z.w<a.w*.8||z.w>a.w*1.25||z.h<a.h*.8||z.h>a.h*1.25||Math.abs(z.x-a.x)>Math.max(.5,a.w*.2)||dy<a.h*.8||dy>a.h*1.65)continue;if(dy<gap){best=z;gap=dy}}
+  return best;
+ };
+ const next=new Map(),prev=new Map();for(const g of glyphs){next.set(g,adjacent(g,1));prev.set(g,adjacent(g,-1))}
+ const out=[];
+ for(const g of glyphs){if(prev.get(g)&&next.get(prev.get(g))===g)continue;const chain=[g];let cur=g;
+  while(next.get(cur)&&prev.get(next.get(cur))===cur&&chain.length<5){cur=next.get(cur);chain.push(cur)}
+  if(chain.length<2||chain.length>4)continue;
+  out.push({label:chain.map(a=>a.label).join(''),r:[Math.min(...chain.map(a=>a.r[0])),g.r[1],Math.max(...chain.map(a=>a.r[2])),cur.r[3]],w:g.w,h:g.h,pitch:(cur.y-g.y)/(chain.length-1)});
+ }
+ return out;
+}
+function restoreStackedLocations(rows,stacks=[]){
+ const matches=(a,b)=>{const x=rect(a),y=rect(b);return x.every((v,i)=>Math.abs(v-y[i])<=Math.max(1.1,(y[2]-y[0])*.23))};
+ const byLabel=new Map();for(const h of rows){const k=String(h.location);if(!byLabel.has(k))byLabel.set(k,[]);byLabel.get(k).push(...h.marks)}
+ const confirmed=stacks.filter(s=>byLabel.get(s.label)?.some(m=>matches(m,s.r)));
+ if(confirmed.length<2)return rows;
+ const verified=stacks.filter(s=>confirmed.includes(s)||confirmed.some(v=>{
+  const dx=Math.abs(s.r[0]-v.r[0]);
+  return Math.abs(s.w/v.w-1)<.2&&Math.abs(s.h/v.h-1)<.2&&Math.abs(s.pitch/v.pitch-1)<.2&&Math.abs(s.r[1]-v.r[1])<Math.max(1.4,v.h*.23)&&dx>v.w*.75&&dx<v.w*12&&Math.abs(+s.label- +v.label)<=8;
+ }));
+ return rows.map(h=>{const recovered=verified.filter(s=>s.label===String(h.location)).map(s=>s.r);
+  return recovered.length?{...h,marks:[...recovered,...h.marks.filter(m=>!recovered.some(r=>matches(m,r)))]}:h});
+}
 // Older PDF indexes can associate each text glyph of a stacked label with
 // an unrelated single-digit product (e.g. 5 and 2 inside the true 52).
 // Once identical diagram pages have been combined, suppress the fragments
@@ -94,6 +133,6 @@ async function list(status='approved',token=''){
  const out=[];for(let offset=0;offset<10000;offset+=500){const chunk=await api(TABLE+'?store_id=eq.'+STORE+(status?'&status=eq.'+status:'')+'&select=*&order=created_at.desc&limit=500&offset='+offset,{},token);if(!Array.isArray(chunk))throw Error('Invalid placement list');out.push(...chunk);if(chunk.length<500)return out;}throw Error('Too many placement records');
 }
 async function submit(p){try{await api(TABLE,{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(p)});return 'Placement request sent to Brennan.'}catch(e){if(e.code==='23505')return 'A request for this UPC and location already exists.';throw e}}
-const exports={STORE,KEY,BASE,TABLE,digits,validUpc,validSku,validSegment,descriptorKey,rowKey,segmentKey,segmentPages,groupSegments,uniqueAnchors,completeLocationAnchors,descriptors,anchors,targets,request,matching,resolve,supplemental,api,list,submit,rect};
+const exports={STORE,KEY,BASE,TABLE,digits,validUpc,validSku,validSegment,descriptorKey,rowKey,segmentKey,segmentPages,groupSegments,uniqueAnchors,stackedGlyphs,restoreStackedLocations,completeLocationAnchors,descriptors,anchors,targets,request,matching,resolve,supplemental,api,list,submit,rect};
 if(typeof module==='object'&&module.exports)module.exports=exports;else root.PogPlacement=exports;
 })(globalThis);

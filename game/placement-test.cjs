@@ -56,3 +56,23 @@ assert.equal(hit(fixed,82,34,4).h.location,'10');
 assert.equal(hit(fixed,28,43,4).h.location,'53');
 assert.equal(P.completeLocationAnchors([{...two,marks:[[20,39,24,46]]},stack52]).some(h=>h.location==='2'),false);
 console.log('Stacked digit fragments removed; full labels, genuine single digits, triple-digit stacks and duplicate facings preserved.');
+// Some older indexes found a matching standalone number in unrelated rack
+// annotations first and never recorded the matching complete stacked label.
+// Use corroborating rows to recover a missing complete label on the same row.
+const mkGlyph=(str,x,y)=>({str,width:4,height:8,transform:[8,0,0,8,x,100-y]});
+const content={items:[
+ ...[['51',10],['52',20],['53',30],['54',40]].flatMap(([label,x])=>[mkGlyph(label[0],x,30),mkGlyph(label[1],x,39)]),
+ mkGlyph('5',60,70),mkGlyph('3',60,79) // unrelated same digits on a distant row
+]};
+const stacks=P.stackedGlyphs(content,{transform:[1,0,0,-1,0,100]},[0,0,100,100]);
+assert.equal(stacks.length,5);
+const sr=label=>stacks.find(s=>s.label===label).r;
+const rr=[{...a,location:'51',marks:[sr('51')]},{...a,location:'52',marks:[sr('52')]},{...a,location:'53',marks:[[70,70,78,77]]},{...a,location:'54',marks:[sr('54')]},{...a,location:'3',marks:[[30,32.36,34,39.8],[90,10,94,17.44]]}];
+const recovered=P.completeLocationAnchors(P.restoreStackedLocations(rr,stacks));
+assert.deepEqual(recovered.find(h=>h.location==='53').marks[0],sr('53'));
+assert.equal(recovered.find(h=>h.location==='53').marks.length,2,'do not add unrelated distant stack');
+assert.equal(hit(recovered,32,25,1).h.location,'53');
+assert.equal(hit(recovered,32,39,1).h.location,'53');
+assert.equal(hit(recovered,92,14,1).h.location,'3');
+assert.equal(P.restoreStackedLocations([rr[2]],stacks)[0].marks.length,1,'no recovery without corroboration');
+console.log('Corroborated PDF glyph stacks recover previously missing full labels without adding unrelated stacks.');

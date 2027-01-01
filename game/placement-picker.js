@@ -2,12 +2,12 @@
 (function(root){
 'use strict';
 const C=PogPlacement,colors=['#4be0ff','#ff73d0','#ffe16a','#73f7a4','#a994ff','#ff915f'];
-async function raster(doc,pageNo,crop,canvas){
+async function raster(doc,pageNo,crop,canvas,readStacks=false){
  const page=await doc.getPage(pageNo),r=C.rect(crop),scale=Math.min(3,2200/Math.max(r[2]-r[0],r[3]-r[1]));
  canvas.width=Math.ceil((r[2]-r[0])*scale);canvas.height=Math.ceil((r[3]-r[1])*scale);
  const ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:true});ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
- try{await page.render({canvas,canvasContext:ctx,viewport:page.getViewport({scale}),transform:[1,0,0,1,-r[0]*scale,-r[1]*scale],background:'#fff'}).promise;}finally{page.cleanup()}
- return {r,scale};
+ let stacks=[];try{if(readStacks)try{stacks=C.stackedGlyphs(await page.getTextContent(),page.getViewport({scale:1}),crop)}catch{}await page.render({canvas,canvasContext:ctx,viewport:page.getViewport({scale}),transform:[1,0,0,1,-r[0]*scale,-r[1]*scale],background:'#fff'}).promise;}finally{page.cleanup()}
+ return {r,scale,stacks};
 }
 // Exact raster digests ensure that rows are overlaid only on a genuinely
 // identical diagram, not merely one with the same segment number.
@@ -111,13 +111,13 @@ function mount(node,a){
    for(const [i,p] of pages.entries()){
     if(disposed||seq!==token)return;say('Reading segment locations… '+(i+1)+' / '+pages.length);
     const rows=await a.anchors(p);if(!rows.length)continue;
-    const m=await raster(doc,p.page,p.crop,temp),sig=await fingerprint(temp);
+    const m=await raster(doc,p.page,p.crop,temp,true),sig=await fingerprint(temp);
     if(disposed||seq!==token)return;
     const v=sig?variants.find(v=>v.sig===sig):null;
-    if(v)v.items.push(...rows);else{variants.push({d:p,sig,items:[...rows]});if(variants.length===1)setImage(temp,m)}
+    if(v)v.items.push(...rows);else{variants.push({d:p,sig,items:[...rows],stacks:m.stacks});if(variants.length===1)setImage(temp,m)}
    }
    if(!variants.length){say('No selectable diagram locations in this segment. Go back and choose another.');return}
-   for(const v of variants)v.items=C.uniqueAnchors(C.completeLocationAnchors(v.items));
+   for(const v of variants)v.items=C.uniqueAnchors(C.completeLocationAnchors(C.restoreStackedLocations(v.items,v.stacks)));
    options.replaceChildren();for(const [i,v] of variants.entries())options.append(new Option(variantLabel(v,i),String(i)));options.hidden=variants.length<2;options.value='0';
    if(preset){const i=variants.findIndex(v=>v.items.some(h=>C.rowKey(h)===C.rowKey(preset)));if(i>0){const v=variants[i],m=await raster(doc,v.d.page,v.d.crop,temp);if(disposed||seq!==token)return;setImage(temp,m);currentVariant=i;options.value=String(i)}}
    items=variants[currentVariant].items;updateLocationMenu();selectAnchor(preset?items.find(h=>C.rowKey(h)===C.rowKey(preset))||items.find(h=>h.sku===preset.sku&&h.upc===preset.upc&&h.location===preset.location)||null:null);

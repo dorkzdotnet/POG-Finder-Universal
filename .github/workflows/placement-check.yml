@@ -1,0 +1,21 @@
+name: Verify placement review and live authorization
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'game/placement*.cjs'
+      - 'game/placement-core.js'
+      - 'placements-admin.html'
+      - '.github/workflows/placement-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node game/placement-live-test.cjs
+      - run: |
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --prefix "$RUNNER_TEMP/placement-check" --no-save --no-audit --no-fund playwright@1.52.0
+          NODE_PATH="$RUNNER_TEMP/placement-check/node_modules" CHROMIUM="$(command -v google-chrome || command -v chromium || command -v google-chrome-stable)" node game/placement-admin-test.cjs

@@ -39,6 +39,37 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
  assert.equal(estimated.estimated,true);assert.equal(estimated.precise,false);assert.ok(estimated.r[2]-estimated.r[0]<(estimated.boundaries[1]-estimated.boundaries[0])*.51);
  await page.locator('#floor-modal .dialog-close').click();
 
- await require('./floorplan-visual-test.cjs')(page);assert.deepEqual(errors,[]);console.log('Floorplan browser: private profile and map import, offline cached geometry refresh, stale selected segment, estimated segment status and narrower highlight, PDF map rendering, zoom and back passed.');
+ await require('./floorplan-visual-test.cjs')(page);
+ // Use the actual Type button and form submission against existing indexed data.
+ await page.evaluate(()=>{
+  const box={x0:10,y0:10,x1:20,y1:20},crop={x0:0,y0:0,x1:100,y1:200};
+  const hit={code:'TEST',dbkey:'123',sku:'5363395',name:'SKU TEST PRODUCT',pog:'SYNTHETIC PLANOGRAM',month:'May 2026',segment:'7 of 8',upc:'84003832970',page:1,width:100,height:200,crop,row:box,marks:[box],location:'164',note:''};
+  const inline=[hit,{...hit,location:'165',marks:[{x0:30,y0:30,x1:40,y1:40}]},{...hit,page:2,dbkey:'456',location:'7'},{...hit,sku:'0123456',name:'LEADING ZERO SKU',upc:'01234567890'}];
+  const planner=[{...hit,location:'3',upc:'84003832971'}];
+  for(const [kind,hits] of [['inline',inline],['planner',planner]])floorTest.state[kind]={kind,hits,map:Pog.makeMap(hits),name:kind+'.pdf',pages:2};
+ });
+ const type=async value=>{await page.locator('#type').click();await page.locator('#scan').fill(value);await page.locator('#scan').press('Enter')};
+ await type('5363395');
+ assert.equal(await page.locator('#product').innerText(),'SKU TEST PRODUCT');
+ assert.equal(await page.locator('#sku').innerText(),'SKU 5363395');
+ assert.match(await page.locator('#status').innerText(),/^SKU 5363395/);
+ assert.equal(await page.locator('#inline-tab').innerText(),'Inline (2)');
+ assert.equal(await page.locator('#planner-tab').innerText(),'Planner (1)');
+ assert.deepEqual(await page.evaluate(()=>floorTest.state.results[0].locations),['164','165']);
+ assert.equal(await page.evaluate(()=>floorTest.state.results[0].marks.length),2);
+ assert.match(await page.locator('#website').getAttribute('href'),/5363395[.]html$/);
+ await page.locator('#planner-tab').click();
+ assert.equal(await page.locator('#location').innerText(),'Location 3');
+ await type('0123456');
+ assert.equal(await page.locator('#product').innerText(),'LEADING ZERO SKU');
+ await type('9999999');
+ assert.match(await page.locator('#status').innerText(),/Not found/);
+ assert.equal(await page.evaluate(()=>floorTest.state.results.length),0);
+ await type('840038329700');
+ assert.equal(await page.locator('#product').innerText(),'SKU TEST PRODUCT');
+ assert.match(await page.locator('#status').innerText(),/^Barcode 840038329700/);
+ assert.equal(await page.evaluate(()=>Pog.lookup('5363395','code_128',[floorTest.state.inline]).length),0);
+ console.log('Manual SKU Go: exact match, leading zero, multiple locations/markers, planner, not found, subsequent UPC, camera barcode-only passed');
+assert.deepEqual(errors,[]);console.log('Floorplan browser: private profile and map import, offline cached geometry refresh, stale selected segment, estimated segment status and narrower highlight, PDF map rendering, zoom and back passed.');
  }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
 

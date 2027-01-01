@@ -86,3 +86,8 @@ Segment 1 is the leftmost section when standing in the aisle and facing the shel
 
 ### Universal v1.33 — estimated floorplan segments
 If the segment count is known and the fixture-facing side is established, select the segment within the POG footprint even if notches are incomplete. Complete printed boundaries still take priority. Otherwise divide the local segment range evenly, interpolating between uniquely matched nearby notches where possible. Mark the result “Estimated segment”; if facing direction is unknown, retain whole-POG fallback. Existing local indexes work immediately without re-import or downloads.
+
+### Universal v1.34 — manual SKU lookup
+
+- Type a seven-digit SKU and press Go/Enter to search the exact SKU across saved inline and planner PDFs, including all matching locations.
+- Full UPC, camera and OCR scan handling remain unchanged; no reimport is needed.

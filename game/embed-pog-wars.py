@@ -31,6 +31,18 @@ replace_once('<h3>Online price</h3>', '<h3>Camera</h3><label>Toggle dual-polarit
 replace_once('onlinePrice:true};','onlinePrice:true,dualPolarity:false};')
 replace_once("$('price-setting').checked=prefs.onlinePrice!==false;", "$('price-setting').checked=prefs.onlinePrice!==false;$('dual-polarity-setting').checked=prefs.dualPolarity===true;")
 replace_once("$('price-setting').addEventListener('change',", "$('dual-polarity-setting').addEventListener('change',()=>{prefs.dualPolarity=$('dual-polarity-setting').checked;savePrefs()});\n$('price-setting').addEventListener('change',")
+
+# Manual 7-digit SKUs use exact indexed SKU matching, never a truncated UPC.
+replace_once(" const grouped=new Map();for(const h of all){const id=[h.kind,h.dbkey,h.sku,h.page", " return groupHits(all);\n}\nfunction lookupSku(raw,indices){const sku=String(raw??'').trim();if(!/^[0-9]{7}$/.test(sku))return [];return groupHits(indices.flatMap(src=>(src.hits||[]).filter(h=>h.sku===sku).map(h=>({...h,kind:src.kind}))));}\nfunction groupHits(all){\n const grouped=new Map();for(const h of all){const id=[h.kind,h.dbkey,h.sku,h.page")
+replace_once("pageParse,lookup,makeMap};", "pageParse,lookup,lookupSku,makeMap};")
+replace_once("aria-label=\"Barcode\"", "aria-label=\"SKU or barcode\"")
+replace_once("function submit(value,format=''){", "function submit(value,format='',keyboard=true){")
+replace_once("state.raw=raw;exitFull();if(!Pog.keysFromScan(raw,format).length){say('status','Enter a full 8–14 digit barcode');", "state.raw=raw;state.skuInput=keyboard&&/^[0-9]{7}$/.test(raw);exitFull();if(!state.skuInput&&!Pog.keysFromScan(raw,format).length){say('status','Enter a 7-digit SKU or full 8–14 digit barcode');")
+replace_once("state.results=Pog.lookup(raw,format,['inline','planner'].filter(k=>state[k]).map(k=>state[k]));", "const indices=['inline','planner'].filter(k=>state[k]).map(k=>state[k]);state.results=state.skuInput?Pog.lookupSku(raw,indices):Pog.lookup(raw,format,indices);")
+replace_once("'No matching UPC in the imported planograms. Scan another item or check your PDFs.'", "'No matching '+(state.skuInput?'SKU':'UPC')+' in the imported planograms. Scan another item or check your PDFs.'")
+replace_once("h.note||'Barcode '+state.raw+' · Scan next item'", "h.note||(state.skuInput?'SKU ':'Barcode ')+state.raw+' · Scan next item'")
+replace_once("closeCamera();submit(result.rawValue,result.format);", "closeCamera();submit(result.rawValue,result.format,false);")
+
 # Independently stored map, with optional online updates.
 floor_core=(root/'floorplan-core.js').read_text(encoding='utf-8')
 floor_view=(root/'floorplan-view.js').read_text(encoding='utf-8')
@@ -66,9 +78,9 @@ start=html.rfind('<script',0,html.index(needle));assert start>=0
 html=html[:start]+'<script>\n'+engine+'\n'+orbit+'\n'+floor_core+'\n'+floor_view+'\n'+floor_remote+'\n</script>\n'+html[start:]
 html=html.replace(needle,hook+'\n'+floor_hook+'\n'+needle,1)
 html=html.replace('https://proxy.cors.dev; object-src', 'https://proxy.cors.dev https://sypbbocvdbqjkzdpbdty.supabase.co; object-src',1)
-html=html.replace('Universal Edition v1.19','Universal Edition v1.33').replace('Universal v1.19','Universal v1.33')
+html=html.replace('Universal Edition v1.19','Universal Edition v1.34').replace('Universal v1.19','Universal v1.34')
 assert 'class TapGate' in html and 'function openWars()' in html
-assert 'Universal v1.33' in html
+assert 'Universal v1.34' in html
 # Explicitly suspend the expensive POG background while the overlay owns the screen.
 old='function animation(now){drawFrame(now);requestAnimationFrame(animation)}'
 assert html.count(old)==1

@@ -16,3 +16,20 @@ assert.equal(P.supplemental([request],'5341723','',[a,b],parser,true).length,1);
 assert.equal(P.supplemental([request],'196481040588','',[b],parser).length,0);
 assert.equal(P.matching([request,{...request,upc:'196481040589'}],'0196481040580','',parser).length,0);
 console.log('Placement tests passed: map segment, peg selection, optional SKU, store validation, remap, ambiguity, missing anchors, UPC/SKU matching.');
+// Three pages repeat one segment; only table rows differ. A separate POG or
+// revision must not be treated as the same diagram.
+const first={...a,page:1,location:'15',sku:'5363510'},second={...a,page:2,location:'51',sku:'5363511'},third=a;
+const pages=P.descriptors([first,second,third]),other={...third,page:4,dbkey:'999'};
+assert.equal(P.segmentPages(pages,first).length,3);
+assert.equal(P.targets(ix,pages,F)[0].options.length,1);
+assert.equal(P.targets(ix,[...pages,other],F)[0].options.length,2);
+assert.equal(P.anchors([first,second,third],pages[0]).some(h=>h.location==='52'),false);
+assert.equal(P.segmentPages([...pages,other],first).some(d=>d.dbkey==='999'),false);
+assert.equal(P.uniqueAnchors([third,{...third,page:4}]).length,1);
+global.PogPlacement=P;require('./placement-picker.js');
+const hit=PogPlacementPicker.nearestAnchor;
+const tall={...third,marks:[{x0:20,y0:30,x1:24,y1:46}]},neighbor={...b,marks:[{x0:26,y0:30,x1:30,y1:46}]};
+assert.equal(hit([tall,neighbor],21,31,4).h.location,'52');
+assert.equal(hit([tall,neighbor],27,45,4).h.location,'53');
+assert.equal(hit([tall,neighbor],100,100,4),null);
+console.log('Repeated page grouping, distinct planogram isolation, duplicate anchors, tall stacked labels and edge-based hit testing passed.');

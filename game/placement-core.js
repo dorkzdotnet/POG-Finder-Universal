@@ -8,6 +8,12 @@ const rect=b=>Array.isArray(b)?b:[b.x0,b.y0,b.x1,b.y1];
 const boxKey=b=>rect(b).join(',');
 const descriptorKey=h=>[h.kind,h.code,h.dbkey,h.segment,h.page,boxKey(h.crop)].join('|');
 const rowKey=h=>[descriptorKey(h),h.sku,h.upc,h.location].join('|');
+// A POG segment can have multiple table pages repeating the same diagram.
+// Only candidate pages with identical revision and crop geometry are compared.
+const segmentKey=h=>[h.kind,h.code,h.dbkey,h.segment,h.month||'',boxKey(h.crop)].join('|');
+function segmentPages(ds,d){const key=segmentKey(d),seen=new Set(),out=[];for(const p of [descriptor(d),...ds])if(segmentKey(p)===key&&!seen.has(descriptorKey(p))){seen.add(descriptorKey(p));out.push(p)}return out}
+function groupSegments(ds){const seen=new Set();return ds.filter(d=>{const k=segmentKey(d);if(seen.has(k))return false;seen.add(k);return true})}
+function uniqueAnchors(rows){const seen=new Set();return rows.filter(h=>{const key=[h.sku,h.upc,h.location,...h.marks.map(boxKey).sort()].join('|');if(seen.has(key))return false;seen.add(key);return true})}
 const descriptor=h=>({kind:h.kind,code:h.code,dbkey:h.dbkey,segment:h.segment,month:h.month||'',page:h.page,crop:h.crop});
 function descriptors(rows){
  const d=new Map();
@@ -22,7 +28,7 @@ function targets(index,ds,core=root.PogFloorplan){
   let t=by.get(key);if(!t){t={r:m.r,code:d.code,aisle:m.aisle||null,fixture:m.fixture||null,estimated:m.estimated,options:[]};by.set(key,t);}
   if(!t.options.some(o=>descriptorKey(o)===descriptorKey(d)))t.options.push(d);
  }
- return [...by.values()];
+ return [...by.values()].map(t=>({...t,options:groupSegments(t.options)}));
 }
 function request(raw,sku,h,index,core=root.PogFloorplan){
  raw=digits(raw);sku=String(sku??'').trim();
@@ -69,6 +75,6 @@ async function list(status='approved',token=''){
  const out=[];for(let offset=0;offset<10000;offset+=500){const chunk=await api(TABLE+'?store_id=eq.'+STORE+(status?'&status=eq.'+status:'')+'&select=*&order=created_at.desc&limit=500&offset='+offset,{},token);if(!Array.isArray(chunk))throw Error('Invalid placement list');out.push(...chunk);if(chunk.length<500)return out;}throw Error('Too many placement records');
 }
 async function submit(p){try{await api(TABLE,{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(p)});return 'Placement request sent to Brennan.'}catch(e){if(e.code==='23505')return 'A request for this UPC and location already exists.';throw e}}
-const exports={STORE,KEY,BASE,TABLE,digits,validUpc,validSku,validSegment,descriptorKey,rowKey,descriptors,anchors,targets,request,matching,resolve,supplemental,api,list,submit,rect};
+const exports={STORE,KEY,BASE,TABLE,digits,validUpc,validSku,validSegment,descriptorKey,rowKey,segmentKey,segmentPages,groupSegments,uniqueAnchors,descriptors,anchors,targets,request,matching,resolve,supplemental,api,list,submit,rect};
 if(typeof module==='object'&&module.exports)module.exports=exports;else root.PogPlacement=exports;
 })(globalThis);

@@ -7,6 +7,9 @@
 .pl-view{position:relative;flex:1;min-height:120px;overflow:hidden;touch-action:none;background:#0b101d;user-select:none;border:1px solid #48415f;border-radius:8px}
 .pl-view canvas{position:absolute;top:50%;left:50%;max-width:none;max-height:none;transform-origin:center;pointer-events:none}
 .pl-options{width:100%;min-width:0}.pl-options[hidden],.pl-shelf[hidden],.pl-tools [hidden],.pl-picker [hidden]{display:none!important}
-#placement-modal .dialog{width:min(98vw,1100px);height:94dvh;max-height:94dvh}
+#placement-modal .dialog{width:min(94vw,1100px);max-width:100%;box-sizing:border-box;height:94dvh;max-height:94dvh}
 #placement-modal #placement-root{flex:1;min-height:0;display:flex;flex-direction:column}
 #placement-request,#camera-placement-request{width:100%;margin-top:8px;color:var(--accent,#38a5ff);border:1px solid var(--accent,#38a5ff);background:#142638}
+.pl-location{width:100%;min-width:0;flex:none;font-size:14px;overflow:hidden;text-overflow:ellipsis}
+.pl-readout{height:3em;min-height:3em;overflow:auto;flex:none}
+.pl-picker .pl-view{min-height:100px}

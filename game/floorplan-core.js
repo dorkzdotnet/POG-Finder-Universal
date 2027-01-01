@@ -101,7 +101,9 @@ function locate(index,hit){
  if(matches.length!==1)return {ambiguous:true};
  const z=matches[0],r=z.r.slice(),count=z.range?z.range[1]-z.range[0]+1:total,part=z.range?seg-z.range[0]+1:seg;
  let precise=count===1;
- if(z.dir&&count>1&&part>=1&&part<=count&&z.boundaries.length===count+1){const i=z.dir>0?part-1:count-part;r[z.axis]=z.boundaries[i];r[z.axis+2]=z.boundaries[i+1];precise=true;}
+ // The printed fixture arrow points toward the segment-1 end (not toward increasing segment numbers).
+ // Keep dir as the raw arrow vector in the saved index so existing downloaded maps work without reindexing.
+ if(z.dir&&count>1&&part>=1&&part<=count&&z.boundaries.length===count+1){const i=z.dir<0?part-1:count-part;r[z.axis]=z.boundaries[i];r[z.axis+2]=z.boundaries[i+1];precise=true;}
  const months=['january','february','march','april','may','june','july','august','september','october','november','december'],date=String(hit.month||'').match(/([A-Za-z]+)\s+(\d{4})/),mi=date?months.indexOf(date[1].toLowerCase()):-1;
  const outdated=!!(index.date&&mi>=0&&index.date.slice(0,7)<date[2]+'-'+String(mi+1).padStart(2,'0'));
  return {...z,r,precise,outdated,date:index.date};

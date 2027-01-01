@@ -4,7 +4,7 @@ function makeFloorplan(moved=false){
  const line=(x,y,txt,size=7)=>`BT /F1 ${size} Tf 1 0 0 1 ${x} ${800-y} Tm (${txt}) Tj ET\n`;
  const tick=(x,y)=>`${x} ${800-y} m ${x} ${798-y} l S\n`;
  let s='0.5 w\n';
- for(let row=0;row<2;row++){const y=200+row*70;s+=line(210,y-10,"A0"+(row+1)+"A 40' FAKE ----->");for(let k=0;k<3;k++){const x=150+k*67,code=row===0?(k===0?'TEST - ALPHA 16 ft Segs: 1-2 of 4':k===1?'BBBB 8 ft':'CCCC 8 ft'):(k===0?'TEST - ALPHA 16 ft Segs: 3-4 of 4':k===1?'DDDD 8 ft':'EEEE 8 ft');s+=rect(x,y,67,16)+line(x+2,y+8,code,k===0?3.4:6)+tick(x+33.5,y+17);}}
+ for(let row=0;row<2;row++){const y=200+row*70;s+=line(210,y-10,"A0"+(row+1)+"A 40' FAKE "+(row===0?"<-----":"----->"));for(let k=0;k<3;k++){const x=150+k*67,code=row===0?(k===0?'TEST - ALPHA 16 ft Segs: 1-2 of 4':k===1?'BBBB 8 ft':'CCCC 8 ft'):(k===0?'TEST - ALPHA 16 ft Segs: 3-4 of 4':k===1?'DDDD 8 ft':'EEEE 8 ft');s+=rect(x,y,67,16)+line(x+2,y+8,code,k===0?3.4:6)+tick(x+33.5,y+17);}}
  s+=rect(400,310,50,20)+line(404,322,'WALL 8 ft')+line(80,720,'Name: 9999 DBKey: 1')+line(300,720,'Live Date: 12/01/2026');
  if(moved)s=s.replace('BBBB 8 ft','ZZZZ 8 ft').replace('DDDD 8 ft','BBBB 8 ft');
  const ob=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 800] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>','<< /Length '+Buffer.byteLength(s)+' >>\nstream\n'+s+'endstream','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];

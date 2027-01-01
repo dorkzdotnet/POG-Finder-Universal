@@ -145,6 +145,10 @@ jobs:
           (root / 'manifest.json').write_text(json.dumps(result, separators=(',', ':')) + '\n')
           print(json.dumps(result, indent=2))
           PY
+            # When both assets exist, exercise the actual published map as well as the synthetic fixture.
+            if [ -f _site/planograms/floorplan.pdf ] && [ -f _site/planograms/aisle-profile-1518.json ]; then
+              node game/floorplan-test.cjs _site/planograms/floorplan.pdf _site/planograms/aisle-profile-1518.json
+            fi
           else
             echo "::error::Create a public release with tag planograms and both PDF attachments to enable downloads."
             exit 1

@@ -77,3 +77,6 @@ The tested v1.28 mechanics are now ranked with Android on the same ruleset. Hunt
 
 ### Universal v1.30 — nightmare balance
 Power caps at 10 and rate at 8; boss coin rewards no longer guarantee an affordable upgrade. Hunters start at 35 HP at level 10 with faster health growth. New boss patterns: curtains with safe gaps, finite homing missiles, mines, vortex bursts, double sweeps, paired attacks from level 15, and harder boss health scaling after level 10. Three leaderboard rulesets remain separate; new games are balanced-v3.
+
+### Universal v1.31 — floorplan segment direction
+The printed fixture arrow identifies the segment-1 end. Segment bounds are now selected away from the arrow, including mirrored shelves and split POG ranges. The cached index stores the original arrow direction, so the fix applies to previously indexed maps without re-importing any PDF. No change to scans, aisle assignments or POG WARS.

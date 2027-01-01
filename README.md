@@ -83,3 +83,6 @@ An initial correction reversed the arrow-based segment direction. Superseded by 
 
 ### Universal v1.32 — customer-facing floorplan segment order
 Segment 1 is the leftmost section when standing in the aisle and facing the shelf. The physical side of the matched aisle/fixture label determines order for horizontal and vertical shelves, not the printed arrow. The original PDF is reindexed locally on upgrade with the saved aisle profile; old numbered-fixture caches can already resolve segment order using saved marker coordinates. When orientation or notches are uncertain, highlight the whole POG rather than claim an exact segment. The December 27 regression tests cover DTPL aisle 5 segment 7 and CG3Z aisle 16 segment 1.
+
+### Universal v1.33 — estimated floorplan segments
+If the segment count is known and the fixture-facing side is established, select the segment within the POG footprint even if notches are incomplete. Complete printed boundaries still take priority. Otherwise divide the local segment range evenly, interpolating between uniquely matched nearby notches where possible. Mark the result “Estimated segment”; if facing direction is unknown, retain whole-POG fallback. Existing local indexes work immediately without re-import or downloads.

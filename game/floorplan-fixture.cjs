@@ -6,7 +6,7 @@ function makeFloorplan(moved=false){
  const lineV=(x,y,txt,size=7)=>`BT /F1 ${size} Tf 0 -1 1 0 ${x} ${800-y} Tm (${txt}) Tj ET\n`;
  const tickV=(x,y)=>`${x} ${800-y} m ${x+2} ${800-y} l S\n`;
  let s='0.5 w\n';
- for(let row=0;row<2;row++){const y=200+row*70;s+=line(210,row===0?y+27:y-10,"A0"+(row+1)+"A 40' FAKE "+(row===0?"<-----":"----->"));for(let k=0;k<3;k++){const x=150+k*67,code=row===0?(k===0?'TEST - ALPHA 16 ft Segs: 1-2 of 4':k===1?'BBBB 8 ft':'CCCC 8 ft'):(k===0?'TEST - ALPHA 16 ft Segs: 3-4 of 4':k===1?'DDDD 8 ft':'EEEE 8 ft');s+=rect(x,y,67,16)+line(x+2,y+8,code,k===0?3.4:6)+tick(x+33.5,y+17);}}
+ for(let row=0;row<2;row++){const y=200+row*70;s+=line(210,row===0?y+27:y-10,"A0"+(row+1)+"A 40' FAKE "+(row===0?"<-----":"----->"));for(let k=0;k<3;k++){const x=150+k*67,code=row===0?(k===0?'TEST - ALPHA 16 ft Segs: 1-2 of 4':k===1?'BBBB 8 ft':'CCCC 8 ft'):(k===0?'TEST - ALPHA 16 ft Segs: 3-4 of 4':k===1?'DDDD 8 ft':'EEEE 8 ft');s+=rect(x,y,67,16)+line(x+2,y+8,code,k===0?3.4:6)+(row===1&&k===1?"":tick(x+33.5,y+17));}}
  // Two opposite-facing vertical perimeter shelves, with their labels on the
  // aisle-facing side and identical printed arrows.
  for(const [x,markerX,id,code] of [[500,489,'P01A','VRT1'],[610,626,'P02A','VRT2']]){

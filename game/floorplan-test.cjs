@@ -31,10 +31,48 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
    assert.equal(found.aisle,5);assert.equal(found.precise,true);assert.deepEqual(found.r,[z.boundaries[expected],200,z.boundaries[expected+1],210]);
   }
  }
- // No reliable shelf side, ambiguous markers, old unnumbered walls, or missing
- // notches: show the entire footprint instead of guessing.
- for(const index of [{...cached,markers:[]},{...cached,markers:[...cached.markers,{...cached.markers[0],p:[180,190]}]},{...cached,placements:[{...fixture,segmentOrder:0}]},{...cached,placements:[{...fixture,fixture:null}]},{...cached,markers:[{...cached.markers[0],p:[180,400]}]},{...cached,placements:[{...fixture,boundaries:[100,260]}]}]){
+ // No reliable shelf side, ambiguous markers, old unnumbered walls:
+ // show the entire footprint instead of guessing orientation.
+ for(const index of [{...cached,markers:[]},{...cached,markers:[...cached.markers,{...cached.markers[0],p:[180,190]}]},{...cached,placements:[{...fixture,segmentOrder:0}]},{...cached,placements:[{...fixture,fixture:null}]},{...cached,markers:[{...cached.markers[0],p:[180,400]}]}]){
   const m=core.locate(index,{code:'DTPL',segment:'7 of 8'});assert.equal(m.precise,false);assert.deepEqual(m.r,fixture.r);
+ }
+ // Seven-segment footprint with no vector ticks (or missing tick array).
+ const toy={...fixture,code:'DTAC',r:[100,200,240,210],segmentOrder:1,boundaries:[100,240]};
+ for(const order of [-1,1])for(let n=1;n<=7;n++){
+  const z={...toy,segmentOrder:order},idx=order===1?n-1:7-n;
+  const m=core.locate({...cached,placements:[z]},{code:'DTAC',segment:n+' of 7'});
+  assert.equal(m.precise,false);assert.equal(m.estimated,true);assert.deepEqual(m.r,[100+idx*20,200,120+idx*20,210]);
+ }
+ const missing={...toy,boundaries:undefined};
+ assert.equal(core.locate({...cached,placements:[missing]},{code:'DTAC',segment:'1 of 7'}).estimated,true);
+ // Partial notches anchor nearby mathematical divisions. Keep real unequal
+ // complete notches, ignore untrustworthy marks, don't guess unknown direction.
+ const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-7,actual+' != '+expected);
+ const partial=core.segmentBounds(100,240,[100,141,199,240],7,3,1);assert.equal(partial.estimated,true);close(partial.low,141);close(partial.high,141+58/3);
+ assert.deepEqual(core.segmentBounds(100,240,[100,118,139,161,179,200,223,240],7,3,1),{low:139,high:161,estimated:false});
+ assert.deepEqual(core.segmentBounds(100,240,[100,119,121,130,240],7,1,1),{low:100,high:120,estimated:true});
+ assert.equal(core.segmentBounds(100,240,[100,240],7,1,0),null);
+ assert.equal(core.segmentBounds(100,240,[100,240],7,8,1),null);
+ assert.equal(core.segmentBounds(100,100,[],7,1,1),null);
+ assert.equal(core.segmentBounds(100,240,[],2.5,1,1),null);
+ // Split POG: local range 3–5 of 8 occupies a 3-segment rectangle.
+ for(const order of [-1,1]){
+  const z={...toy,segmentOrder:order,range:[3,5,8],r:[100,200,160,210],boundaries:[100,160]};
+  const a=core.locate({...cached,placements:[z]},{code:'DTAC',segment:'3 of 8'});
+  assert.equal(a.estimated,true);assert.deepEqual(a.r,order===1?[100,200,120,210]:[140,200,160,210]);
+  assert.equal(core.locate({...cached,placements:[z]},{code:'DTAC',segment:'2 of 8'}),null);
+ }
+ // Existing v1 cache with a missing notch, not requiring any data migration.
+ const oldNoTicks={...fixture,boundaries:[100,260]};const oldEstimate=core.locate({...cached,placements:[oldNoTicks]},{code:'DTPL',segment:'7 of 8'});
+ assert.equal(oldEstimate.estimated,true);assert.deepEqual(oldEstimate.r,[220,200,240,210]);
+ // Real PDF fixture with the middle notch intentionally omitted.
+ const noNotch=core.locate(ix,{code:'DDDD',segment:'2 of 2'});assert.equal(noNotch.estimated,true);assert.equal(noNotch.precise,false);
+ assert.equal(noNotch.r[0],noNotch.boundaries[0]);close(noNotch.r[2],(noNotch.boundaries[0]+noNotch.boundaries[1])/2);
+ // Vertical shelf estimates correctly map along y in both directions.
+ for(const order of [-1,1]){
+  const z={...toy,axis:1,r:[50,100,60,240],segmentOrder:order,boundaries:[100,240]};
+  const m=core.locate({...cached,placements:[z]},{code:'DTAC',segment:'1 of 7'});
+  assert.equal(m.estimated,true);assert.deepEqual(m.r,order===1?[50,100,60,120]:[50,220,60,240]);
  }
  // Facing a vertical shelf from the map's left starts at its top; from the
  // map's right starts at its bottom. Raw arrow never establishes the order.
@@ -58,7 +96,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
  await assert.rejects(()=>parse(false,{...profile,storeId:'other'}),/different store/);
  assert.throws(()=>core.validProfile({...profile,aisles:{A01A:1,A02A:1}}),/Invalid aisle/);
  assert.equal(core.locate({...ix,placements:[...ix.placements,{...ix.placements.find(z=>z.code==='BBBB')}]},{code:'BBBB'}).ambiguous,true);
- console.log('Floorplan: real embedded PDF.js vector parsing, aisle profile validation, moved POG, customer-facing segment order, both shelf sides regardless of arrows, split ranges, vertical and cached maps, unnumbered fixture, map age, no map, ambiguity passed.');
+ console.log('Floorplan: real embedded PDF.js vector parsing, aisle profile validation, moved POG, customer-facing segment order, both shelf sides regardless of arrows, split ranges, missing/partial/extra notch estimates, vertical and cached maps, unnumbered fixture, map age, no map, ambiguity passed.');
  if(process.argv[2]&&process.argv[3]){
   const resources=JSON.parse(html.match(/id="asset-json">([\s\S]*?)<\/script>/)[1]);
   class EmbeddedDataFactory{async fetch({filename}){if(!Object.hasOwn(resources,filename))throw Error('Missing embedded PDF resource: '+filename);return new Uint8Array(Buffer.from(resources[filename],'base64'));}}
@@ -78,6 +116,19 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
      }
      console.log('Real release regression: '+code+' / aisle '+aisle+' / '+segment+' selects physical section '+(slot+1)+' from left on current and cached index.');
     }
+    // User's seven-segment south-side toy example (DTAC DOG TOY ACTIVE 28 ft).
+    const toy=actual.placements.filter(z=>z.code==='DTAC');
+    assert.equal(toy.length,1);const z=toy[0],order=core.placementOrder(actual,z);
+    assert.ok(order===1||order===-1,'DTAC facing must be known');
+    const matches=[];
+    for(let n=1;n<=7;n++){const m=core.locate(actual,{code:'DTAC',segment:n+' of 7',month:'May 2026'});
+     assert.ok(m&&(m.precise||m.estimated),'DTAC segment '+n+' must have a highlight');
+     matches.push(m);
+    }
+    const physical=order===1?matches:[...matches].reverse();
+    close(physical[0].r[z.axis],z.r[z.axis]);close(physical[6].r[z.axis+2],z.r[z.axis+2]);
+    for(let i=1;i<7;i++)close(physical[i-1].r[z.axis+2],physical[i].r[z.axis]);
+    console.log('Real release: DTAC aisle '+z.aisle+' / 7 segments / '+Math.max(0,z.boundaries.length-2)+' internal notches / '+matches.filter(m=>m.estimated).length+' estimated / all seven regions cover footprint without overlap.');
     // Check every numbered placement with established facing geometry on
     // both sides of the aisle, independent of its printed arrow.
     let increasing=0,decreasing=0,unknown=0;

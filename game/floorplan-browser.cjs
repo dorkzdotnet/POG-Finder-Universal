@@ -31,6 +31,14 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
  const size=await page.locator('#floor-canvas').evaluate(c=>({w:c.width,h:c.height,p:[...c.getContext('2d').getImageData(0,0,1,1).data]}));assert.ok(size.w>100&&size.h>100&&size.p[3]===255);
  await page.locator('#floor-plus').click();await page.locator('#floor-fit').click();await page.locator('#floor-modal .dialog-close').click();
  assert.equal(await page.locator('#floor-row').isVisible(),true);assert.equal(await page.locator('#floor-modal').isVisible(),false);
- await require('./floorplan-visual-test.cjs')(page);assert.deepEqual(errors,[]);console.log('Floorplan browser: private profile and map import, offline cached geometry refresh, stale selected segment, PDF map rendering, zoom and back passed.');
+ // Same saved floorplan, but a POG with its segment notch omitted.
+ await page.evaluate(()=>floorTest.prepare({code:'DDDD',segment:'2 of 2',month:'December 2026',kind:'inline',name:'SYNTHETIC MISSING NOTCH',pog:'SYNTHETIC PLANOGRAM',dbkey:'123',sku:'5364951',upc:'123456789012',locations:['1'],marks:[],page:1}));
+ await page.locator('#floor-open').click();await page.locator('#floor-canvas').waitFor({state:'visible',timeout:30000});
+ assert.match(await page.locator('#floor-map-status').innerText(),/Estimated segment/);
+ const estimated=await page.evaluate(()=>PogFloorplan.locate(floorTest.record().index,{code:'DDDD',segment:'2 of 2'}));
+ assert.equal(estimated.estimated,true);assert.equal(estimated.precise,false);assert.ok(estimated.r[2]-estimated.r[0]<(estimated.boundaries[1]-estimated.boundaries[0])*.51);
+ await page.locator('#floor-modal .dialog-close').click();
+
+ await require('./floorplan-visual-test.cjs')(page);assert.deepEqual(errors,[]);console.log('Floorplan browser: private profile and map import, offline cached geometry refresh, stale selected segment, estimated segment status and narrower highlight, PDF map rendering, zoom and back passed.');
  }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
 

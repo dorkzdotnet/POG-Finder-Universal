@@ -124,6 +124,27 @@ function placementOrder(index,z){
  }
  return orders.size===1?[...orders][0]:0;
 }
+// Preserve complete printed notches. If some are absent (or the count is
+// inconsistent), subdivide only this POG footprint, not the entire fixture.
+// Use partial notches as interpolation anchors only when they map uniquely
+// and closely to a nominal division; never let a stray line shift the order.
+function segmentBounds(start,end,marks,count,part,order){
+ if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||!Number.isSafeInteger(count)||count<2||count>250||!Number.isSafeInteger(part)||part<1||part>count||(order!==1&&order!==-1))return null;
+ const i=order>0?part-1:count-part,step=(end-start)/count;
+ if(Array.isArray(marks)&&marks.length===count+1&&marks.every((value,j)=>Number.isFinite(value)&&(j===0||value>marks[j-1]))&&Math.abs(marks[0]-start)<.001&&Math.abs(marks[count]-end)<.001){
+  return {low:marks[i],high:marks[i+1],estimated:false};
+ }
+ const possible=new Map();
+ for(const mark of Array.isArray(marks)?marks:[]){
+  if(!Number.isFinite(mark)||mark<=start||mark>=end)continue;
+  const j=Math.round((mark-start)/step);
+  if(j<1||j>=count||Math.abs(mark-(start+j*step))>step*.25)continue;
+  const a=possible.get(j)||[];if(!a.includes(mark))a.push(mark);possible.set(j,a);
+ }
+ const anchors=[[0,start],...[...possible.entries()].filter(([,values])=>values.length===1).map(([j,values])=>[j,values[0]]).sort((a,b)=>a[0]-b[0]),[count,end]];
+ const at=j=>{for(let k=1;k<anchors.length;k++){const [b,y]=anchors[k];if(j<=b){const [a,x]=anchors[k-1];return x+(y-x)*(j-a)/(b-a);}}return end;};
+ return {low:at(i),high:at(i+1),estimated:true};
+}
 function locate(index,hit){
  if(!index||!hit)return null;
  const code=String(hit.code||'').trim().toUpperCase(),m=String(hit.segment||'').match(/^(\d+)\s+of\s+(\d+)$/i),seg=m?+m[1]:null,total=m?+m[2]:null;
@@ -134,12 +155,13 @@ function locate(index,hit){
  // Repeated POG names without a printed differentiator must not yield an invented aisle.
  if(matches.length!==1)return {ambiguous:true};
  const z=matches[0],r=z.r.slice(),count=z.range?z.range[1]-z.range[0]+1:total,part=z.range?seg-z.range[0]+1:seg;
- let precise=count===1;
+ let precise=count===1&&part===1,estimated=false;
  const order=placementOrder(index,z);
- if(order&&count>1&&part>=1&&part<=count&&z.boundaries.length===count+1){const i=order>0?part-1:count-part;r[z.axis]=z.boundaries[i];r[z.axis+2]=z.boundaries[i+1];precise=true;}
+ const bounds=(z.axis===0||z.axis===1)?segmentBounds(r[z.axis],r[z.axis+2],z.boundaries,count,part,order):null;
+ if(bounds){r[z.axis]=bounds.low;r[z.axis+2]=bounds.high;estimated=bounds.estimated;precise=!estimated;}
  const months=['january','february','march','april','may','june','july','august','september','october','november','december'],date=String(hit.month||'').match(/([A-Za-z]+)\s+(\d{4})/),mi=date?months.indexOf(date[1].toLowerCase()):-1;
  const outdated=!!(index.date&&mi>=0&&index.date.slice(0,7)<date[2]+'-'+String(mi+1).padStart(2,'0'));
- return {...z,r,precise,outdated,date:index.date};
+ return {...z,r,precise,estimated,outdated,date:index.date};
 }
-const api={geometry,build,locate,validProfile,sideOrder,placementOrder};if(typeof module==='object'&&module.exports)module.exports=api;else root.PogFloorplan=api;
+const api={geometry,build,locate,validProfile,sideOrder,placementOrder,segmentBounds};if(typeof module==='object'&&module.exports)module.exports=api;else root.PogFloorplan=api;
 })(typeof globalThis==='object'?globalThis:this);

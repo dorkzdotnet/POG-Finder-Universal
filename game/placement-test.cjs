@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict'),P=require('./placement-core.js'),F=require('./floorplan-core.js');
+const box={x0:0,y0:0,x1:50,y1:50};
+const a={kind:'inline',code:'DHTP',dbkey:'123',segment:'2 of 4',page:3,crop:box,marks:[box],row:box,location:'52',upc:'19648114531',sku:'5363508',name:'RED COLLAR'};
+const b={...a,location:'53',sku:'5363509',upc:'19648114532'};
+const ix={storeId:'1518',date:'2026-12-27',placements:[{code:'DHTP',axis:0,segmentOrder:1,r:[0,0,80,10],boundaries:[0,20,40,60,80],aisle:5}]};
+const ds=P.descriptors([a,b]);assert.equal(ds.length,1);assert.equal(P.anchors([a,b],ds[0]).length,2);
+const targets=P.targets(ix,ds,F);assert.equal(targets.length,1);assert.deepEqual(targets[0].r,[20,0,40,10]);
+const request=P.request('196481040588','5341723',a,ix,F);assert.equal(request.anchor_sku,a.sku);assert.equal(request.sku,'5341723');assert.equal(request.location,'52');assert.equal(request.aisle,5);
+assert.equal(P.request('196481040588','',a,ix,F).sku,null);
+assert.throws(()=>P.request('196481040588','123',a,ix,F));assert.throws(()=>P.request('196481040588','',a,{...ix,storeId:'9999'},F));
+assert.deepEqual(P.resolve(request,[a,b]),a);
+const moved={...a,dbkey:'456',segment:'1 of 4',location:'11',page:5};assert.equal(P.resolve(request,[moved,b]),moved);assert.equal(P.resolve(request,[moved,{...moved,location:'12'}]),null);assert.equal(P.resolve(request,[b]),null);
+const parser={keysFromScan:r=>[String(r).replace(/^0+/,'').slice(0,-1)]};
+const hits=P.supplemental([request],'196481040588','',[a,b],parser);assert.equal(hits.length,1);assert.equal(hits[0].sku,'5341723');assert.equal(hits[0].name,'Associate-added product');assert.deepEqual(hits[0].locations,['52']);
+assert.equal(P.supplemental([request],'5341723','',[a,b],parser,true).length,1);
+assert.equal(P.supplemental([request],'196481040588','',[b],parser).length,0);
+assert.equal(P.matching([request,{...request,upc:'196481040589'}],'0196481040580','',parser).length,0);
+console.log('Placement tests passed: map segment, peg selection, optional SKU, store validation, remap, ambiguity, missing anchors, UPC/SKU matching.');

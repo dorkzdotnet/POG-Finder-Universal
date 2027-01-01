@@ -101,3 +101,6 @@ If the segment count is known and the fixture-facing side is established, select
 ### Universal v1.36 — floorplan flip
 
 - Flip turns the entire floorplan and location spotlight 180° without changing aisle numbering or segment geometry. Zoom and the viewport centre are retained. Orientation is saved on the device and Fit preserves it.
+
+## Store 1518 associate placement requests (Universal 1.37)
+An unmatched full UPC can be submitted from the result screen or camera by explicitly choosing a floorplan segment and an existing indexed product location, or by finding an existing shelf UPC/SKU. Optional new product SKU; no images or PDF contents are uploaded. The official PDF index always wins. An approved placement points to an existing product's current diagram anchor; ambiguous or missing anchors are suppressed. Approved requests refresh from the existing Supabase project, with a bounded offline snapshot. The administrator dashboard is `placements-admin.html`; only the allowlisted authenticated administrator can read pending requests and approve, reject, edit or retire them. Bulk retirement is scoped by aisle/POG/segment. The additive schema is documented in `supabase/placement_schema.sql`; administrator allowlist is configured separately on the server.

@@ -133,6 +133,27 @@ replace_once("remoteEnd();const pending=['inline','planner']", "say('progress-te
 replace_once("Both online PDFs are already saved and indexed on this device.", "Both online PDFs are already saved and indexed on this device. '+floorUpdate+'")
 replace_once("'. You can now scan offline.');","'. You can now scan offline. '+floorUpdate);")
 
+
+# Approved associate placements are a separate, store-scoped overlay.
+placement_core=(root/'placement-core.js').read_text()
+placement_picker=(root/'placement-picker.js').read_text()
+placement_hook=(root/'placement-hook.js').read_text()
+placement_css=(root/'placement-picker.css').read_text()
+replace_once('</style></head>',placement_css+'\n</style></head>')
+replace_once('<div class="stack" id="empty-import">','<button id="placement-request" type="button" hidden>Request placement on POG</button><div class="stack" id="empty-import">')
+replace_once('<div class="camera-actions">','<button id="camera-placement-request" type="button" hidden>Request placement on POG</button><div class="camera-actions">')
+replace_once('<div class="modal" id="settings-modal"', '<div class="modal" id="placement-modal" hidden><div class="dialog" role="dialog" aria-modal="true" aria-label="Request placement on POG"><div id="placement-root"></div></div></div><div class="modal" id="settings-modal"')
+replace_once("function modal(id,open){if(id==='floor-modal'", "function modal(id,open){if(id==='placement-modal'&&!open)placementClose();if(id==='floor-modal'")
+replace_once("function emptyView(title,body){clearPrice();", "function emptyView(title,body){placementClear();clearPrice();")
+replace_once("function submit(value,format='',keyboard=true){if(state.busy)return;", "function submit(value,format='',keyboard=true){if(state.busy)return;placementClear();")
+replace_once("state.selected=0;state.whole=false;\n if(!state.results.length){", "state.selected=0;state.whole=false;\n if(!state.results.length)state.results=placementLookup(raw,format,state.skuInput);\n if(!state.results.length){")
+replace_once("say('status','Not found · '+raw);ready();return}", "say('status','Not found · '+raw);placementUnknown(raw,format,state.skuInput);ready();return}")
+replace_once("function indexedCameraResult(results){return results.find(r=>Pog.lookup(r.rawValue,r.format,['inline','planner'].map(k=>state[k]).filter(Boolean)).length)}", "function indexedCameraResult(results){return results.find(r=>Pog.lookup(r.rawValue,r.format,['inline','planner'].map(k=>state[k]).filter(Boolean)).length||(!placementShelfCapture&&placementLookup(r.rawValue,r.format).length))}")
+replace_once("lastUnknownAt=performance.now();guide('#ff3b42');", "lastUnknownAt=performance.now();placementCameraRejected(results[0].rawValue);guide('#ff3b42');")
+replace_once("function closeCamera(){stopCamera();modal('camera-modal',false)}", "function closeCamera(){placementCameraClear();placementShelfCapture=null;stopCamera();modal('camera-modal',false)}")
+replace_once("async function startCamera(){stopCamera();", "async function startCamera(){placementCameraClear();void placementRefresh();stopCamera();")
+replace_once("closeCamera();submit(result.rawValue,result.format,false);", "const shelfCallback=placementShelfCapture;closeCamera();if(shelfCallback)shelfCallback(result.rawValue);else submit(result.rawValue,result.format,false);")
+
 begin=html.index('async function decodeCanvas(){')
 end=html.index('const SCAN_GREEN_MS=',begin)
 assert html.count('async function decodeCanvas(){')==1
@@ -142,12 +163,12 @@ assert html.count(needle)==1, 'Unexpected app bootstrap; do not publish an incom
 assert '</script' not in engine.lower() and '</script' not in hook.lower(), 'Script terminator in game code'
 # This engine is a separate inline script before the app IIFE, not a remote dependency.
 start=html.rfind('<script',0,html.index(needle));assert start>=0
-html=html[:start]+'<script>\n'+engine+'\n'+orbit+'\n'+floor_core+'\n'+floor_view+'\n'+floor_remote+'\n</script>\n'+html[start:]
-html=html.replace(needle,hook+'\n'+floor_hook+'\n'+needle,1)
+html=html[:start]+'<script>\n'+engine+'\n'+orbit+'\n'+floor_core+'\n'+floor_view+'\n'+floor_remote+'\n'+placement_core+'\n'+placement_picker+'\n</script>\n'+html[start:]
+html=html.replace(needle,hook+'\n'+floor_hook+'\n'+placement_hook+'\n'+needle,1)
 html=html.replace('https://proxy.cors.dev; object-src', 'https://proxy.cors.dev https://sypbbocvdbqjkzdpbdty.supabase.co; object-src',1)
-html=html.replace('Universal Edition v1.19','Universal Edition v1.36').replace('Universal v1.19','Universal v1.36')
+html=html.replace('Universal Edition v1.19','Universal Edition v1.37').replace('Universal v1.19','Universal v1.37')
 assert 'class TapGate' in html and 'function openWars()' in html
-assert 'Universal v1.36' in html
+assert 'Universal v1.37' in html
 # Explicitly suspend the expensive POG background while the overlay owns the screen.
 old='function animation(now){drawFrame(now);requestAnimationFrame(animation)}'
 assert html.count(old)==1

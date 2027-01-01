@@ -145,10 +145,31 @@ function segmentBounds(start,end,marks,count,part,order){
  const at=j=>{for(let k=1;k<anchors.length;k++){const [b,y]=anchors[k];if(j<=b){const [a,x]=anchors[k-1];return x+(y-x)*(j-a)/(b-a);}}return end;};
  return {low:at(i),high:at(i+1),estimated:true};
 }
+// Printed split ranges sometimes run opposite to the customer's shelf-facing
+// order. Rearrange only a verified, complete set of blocks from the SAME
+// straight aisle face. Each block retains its own size and notches; physical
+// gaps (extinguishers, columns, etc.) never become product segments.
+function splitRanges(index,matches,total){
+ if(!Number.isSafeInteger(total)||total<2||total>250||matches.length<2)return matches;
+ const first=matches[0],axis=first.axis,fixture=first.fixture,order=placementOrder(index,first);
+ if(!fixture||(axis!==0&&axis!==1)||!order||!Number.isFinite(index.width)||index.width<=0)return matches;
+ const other=1-axis,tol=1.5*index.width/792,validRect=r=>Array.isArray(r)&&r.length===4&&r.every(Number.isFinite)&&r[2]>r[0]&&r[3]>r[1];
+ if(!validRect(first.r)||matches.some(z=>z.fixture!==fixture||z.aisle!==first.aisle||z.axis!==axis||placementOrder(index,z)!==order||!validRect(z.r)||Math.abs(z.r[other]-first.r[other])>tol||Math.abs(z.r[other+2]-first.r[other+2])>tol||!Array.isArray(z.range)||z.range.length!==3||!z.range.every(Number.isSafeInteger)||z.range[0]<1||z.range[1]<z.range[0]||z.range[1]>total||z.range[2]!==total))return matches;
+ // Do not invent a sequence if the printed ranges are incomplete or overlap.
+ let next=1;
+ for(const z of [...matches].sort((a,b)=>a.range[0]-b.range[0])){if(z.range[0]!==next)return matches;next=z.range[1]+1;}
+ if(next!==total+1)return matches;
+ const physical=[...matches].sort((a,b)=>a.r[axis]-b.r[axis]);
+ for(let i=1;i<physical.length;i++)if(physical[i-1].r[axis+2]>physical[i].r[axis]+.001)return matches;
+ if(order<0)physical.reverse();
+ next=1;
+ return physical.map(z=>{const count=z.range[1]-z.range[0]+1,range=[next,next+count-1,total];next+=count;return {...z,range};});
+}
 function locate(index,hit){
  if(!index||!hit)return null;
  const code=String(hit.code||'').trim().toUpperCase(),m=String(hit.segment||'').match(/^(\d+)\s+of\s+(\d+)$/i),seg=m?+m[1]:null,total=m?+m[2]:null;
  let matches=index.placements.filter(z=>z.code===code);
+ matches=splitRanges(index,matches,total);
  if(!matches.length)return null;
  const ranges=matches.filter(z=>z.range&&seg>=z.range[0]&&seg<=z.range[1]&&total===z.range[2]);
  if(matches.some(z=>z.range)){if(!ranges.length)return null;matches=ranges;}
@@ -163,5 +184,5 @@ function locate(index,hit){
  const outdated=!!(index.date&&mi>=0&&index.date.slice(0,7)<date[2]+'-'+String(mi+1).padStart(2,'0'));
  return {...z,r,precise,estimated,outdated,date:index.date};
 }
-const api={geometry,build,locate,validProfile,sideOrder,placementOrder,segmentBounds};if(typeof module==='object'&&module.exports)module.exports=api;else root.PogFloorplan=api;
+const api={geometry,build,locate,validProfile,sideOrder,placementOrder,segmentBounds,splitRanges};if(typeof module==='object'&&module.exports)module.exports=api;else root.PogFloorplan=api;
 })(typeof globalThis==='object'?globalThis:this);

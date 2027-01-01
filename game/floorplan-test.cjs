@@ -62,6 +62,35 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
   assert.equal(a.estimated,true);assert.deepEqual(a.r,order===1?[100,200,120,210]:[140,200,160,210]);
   assert.equal(core.locate({...cached,placements:[z]},{code:'DTAC',segment:'2 of 8'}),null);
  }
+ // A POG split by a non-shelf gap: printed ranges run opposite to
+ // the customer-facing order. Reorder the blocks, then subdivide each
+ // independently. Exercise both axes and both shelf-facing directions.
+ for(const axis of [0,1])for(const order of [-1,1]){
+  const rect=(lo,hi,edge=200)=>axis===0?[lo,edge,hi,edge+10]:[edge,lo,edge+10,hi];
+  const one={...fixture,code:'SPLT',axis,segmentOrder:order,r:rect(160,180),range:order===1?[1,1,3]:[3,3,3],boundaries:[160,180]};
+  const two={...one,r:rect(100,140),range:order===1?[2,3,3]:[1,2,3],boundaries:[100,120,140]};
+  const index={...cached,placements:[one,two]};
+  const expected=order===1?[[100,120],[120,140],[160,180]]:[[160,180],[120,140],[100,120]];
+  for(let n=1;n<=3;n++){
+   const result=core.locate(index,{code:'SPLT',segment:n+' of 3'});
+   assert.ok(result&&result.precise);assert.deepEqual([result.r[axis],result.r[axis+2]],expected[n-1]);
+   assert.ok(result.r[axis+2]<=140||result.r[axis]>=160,'gap must not be highlighted');
+  }
+  // Same corrected placement even if half the shelf ticks are missing.
+  const missingIndex={...index,placements:[one,{...two,boundaries:[100,140]}]};
+  const estimated=core.locate(missingIndex,{code:'SPLT',segment:order===1?'1 of 3':'3 of 3'});assert.equal(estimated.estimated,true);assert.deepEqual([estimated.r[axis],estimated.r[axis+2]],[100,120]);
+  // Same POG split across two aisles / rotated / ambiguous / malformed:
+  // retain the printed partition rather than inventing a global order.
+  for(const incompatible of [{...two,fixture:'A02A',aisle:7},{...two,segmentOrder:0},{...two,r:rect(100,140,230)},{...two,r:rect(150,190)},{...two,range:[2,4,3]},{...two,range:[2,2,3]}]){
+   const records=[one,incompatible],ix={...index,placements:records};
+   assert.equal(core.splitRanges(ix,records,3),records);
+  }
+  // Picker uses the exact same geometry so selecting a slot cannot select
+  // the gap or another segment.
+  const placement=require('./placement-core.js'),ds=[1,2,3].map(n=>({code:'SPLT',kind:'inline',dbkey:'synthetic',segment:n+' of 3',page:n,crop:{x0:1,y0:1,x1:2,y1:2}}));
+  const targets=placement.targets(index,ds,core);assert.equal(targets.length,3);
+  for(let i=0;i<3;i++)assert.deepEqual([targets[i].r[axis],targets[i].r[axis+2]],expected[i]);
+ }
  // Existing v1 cache with a missing notch, not requiring any data migration.
  const oldNoTicks={...fixture,boundaries:[100,260]};const oldEstimate=core.locate({...cached,placements:[oldNoTicks]},{code:'DTPL',segment:'7 of 8'});
  assert.equal(oldEstimate.estimated,true);assert.deepEqual(oldEstimate.r,[220,200,240,210]);
@@ -116,6 +145,22 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
      }
      console.log('Real release regression: '+code+' / aisle '+aisle+' / '+segment+' selects physical section '+(slot+1)+' from left on current and cached index.');
     }
+    // DBVN is printed as 1–2 on the two-section block and 3–3 on
+    // the single section, the opposite of actual shelf-facing order.
+    // Segment 1 is on the single block, and the extinguisher gap
+    // separates it from segments 2 and 3 in the larger block.
+    const dbvn=actual.placements.filter(z=>z.code==='DBVN');
+    assert.equal(dbvn.length,2);
+    const single=dbvn.find(z=>z.range[1]===z.range[0]),double=dbvn.find(z=>z.range[1]-z.range[0]===1);
+    assert.ok(single&&double);assert.equal(single.aisle,15);assert.equal(double.aisle,15);assert.equal(single.segmentOrder,-1);assert.equal(double.segmentOrder,-1);
+    for(const [n,expected] of [[1,single.r],[2,[double.boundaries[1],double.r[1],double.r[2],double.r[3]]],[3,[double.r[0],double.r[1],double.boundaries[1],double.r[3]]]]){
+     const m=core.locate(actual,{code:'DBVN',segment:n+' of 3',month:'September 2026'});assert.equal(m.aisle,15);assert.equal(m.precise,true);assert.deepEqual(m.r,expected);
+     assert.ok(m.r[2]<=double.r[2]||m.r[0]>=single.r[0],'No segment may cover the extinguisher gap');
+    }
+    assert.ok(single.r[0]>double.r[2]);
+    // Different aisle faces remain assigned according to their printed ranges.
+    for(let n=1;n<=8;n++){const m=core.locate(actual,{code:'DPSD',segment:n+' of 8'});assert.equal(m.aisle,n<=5?11:10);}
+    console.log('Real release regression: DBVN aisle 15 segments 1/2/3 in physical shelf-facing order; extinguisher gap excluded; DPSD split between aisles preserved.');
     // User's seven-segment south-side toy example (DTAC DOG TOY ACTIVE 28 ft).
     const toy=actual.placements.filter(z=>z.code==='DTAC');
     assert.equal(toy.length,1);const z=toy[0],order=core.placementOrder(actual,z);

@@ -166,9 +166,9 @@ start=html.rfind('<script',0,html.index(needle));assert start>=0
 html=html[:start]+'<script>\n'+engine+'\n'+orbit+'\n'+floor_core+'\n'+floor_view+'\n'+floor_remote+'\n'+placement_core+'\n'+placement_picker+'\n</script>\n'+html[start:]
 html=html.replace(needle,hook+'\n'+floor_hook+'\n'+placement_hook+'\n'+needle,1)
 html=html.replace('https://proxy.cors.dev; object-src', 'https://proxy.cors.dev https://sypbbocvdbqjkzdpbdty.supabase.co; object-src',1)
-html=html.replace('Universal Edition v1.19','Universal Edition v1.41').replace('Universal v1.19','Universal v1.41')
+html=html.replace('Universal Edition v1.19','Universal Edition v1.42').replace('Universal v1.19','Universal v1.42')
 assert 'class TapGate' in html and 'function openWars()' in html
-assert 'Universal v1.41' in html
+assert 'Universal v1.42' in html
 # Explicitly suspend the expensive POG background while the overlay owns the screen.
 old='function animation(now){drawFrame(now);requestAnimationFrame(animation)}'
 assert html.count(old)==1

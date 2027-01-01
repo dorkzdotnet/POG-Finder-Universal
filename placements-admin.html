@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://sypbbocvdbqjkzdpbdty.supabase.co; base-uri 'none'; form-action 'none'"><title>POG Finder · Placement review</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#090d19;color:#f6f8ff;font:16px system-ui,sans-serif}main{max-width:920px;margin:auto;padding:20px 16px 60px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #3c4662;padding-bottom:14px;margin-bottom:20px}h1{font-size:23px;margin:0;color:#69e5da}h2{font-size:18px;margin-top:0}small,.muted{color:#aab7ca}section,article{background:#151b2d;border:1px solid #343e59;border-radius:12px;padding:16px;margin:12px 0}button,input,select{background:#252b41;color:#f6f8ff;border:1px solid #4e5a75;border-radius:8px;padding:10px;font:inherit;min-height:44px}button{cursor:pointer;font-weight:700}button:disabled{opacity:.45;cursor:default}button.primary{background:#2ce6ce;color:#07151a;border-color:#2ce6ce}button.danger{color:#ff9ca9;border-color:#a9576d}button[aria-pressed=true]{border-color:#2ce6ce;color:#2ce6ce}input,select{width:100%;min-width:0}label{display:grid;gap:5px;margin:10px 0}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row>*{flex:1}.row button{flex:0 1 auto}.meta{font-size:14px;color:#aab7ca;line-height:1.5}article h3{margin:0 0 8px;font-size:18px}.status{white-space:pre-wrap;min-height:20px;color:#74dfd4}a{color:#74dfd4}dialog{border:1px solid #485471;border-radius:12px;background:#151b2d;color:#fff;width:min(95vw,530px);max-height:90vh;overflow:auto}dialog::backdrop{background:#000b}[hidden]{display:none!important}#count{color:#2ce6ce}#entries{margin-top:16px}#reset-preview{color:#ffd478}
+*{box-sizing:border-box}body{margin:0;background:#090d19;color:#f6f8ff;font:16px system-ui,sans-serif}main{max-width:920px;margin:auto;padding:20px 16px 60px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #3c4662;padding-bottom:14px;margin-bottom:20px}h1{font-size:23px;margin:0;color:#69e5da}h2{font-size:18px;margin-top:0}small,.muted{color:#aab7ca}section,article{background:#151b2d;border:1px solid #343e59;border-radius:12px;padding:16px;margin:12px 0}button,input,select{background:#252b41;color:#f6f8ff;border:1px solid #4e5a75;border-radius:8px;padding:10px;font:inherit;min-height:44px}button{cursor:pointer;font-weight:700}button:disabled{opacity:.45;cursor:default}button.primary{background:#2ce6ce;color:#07151a;border-color:#2ce6ce}button.danger{color:#ff9ca9;border-color:#a9576d}button[aria-pressed=true]{border-color:#2ce6ce;color:#2ce6ce}input,select{width:100%;min-width:0}label{display:grid;gap:5px;margin:10px 0}.remember{display:flex;align-items:center;gap:9px}.remember input{width:20px;height:20px;min-height:0;accent-color:#2ce6ce;flex:none}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row>*{flex:1}.row button{flex:0 1 auto}.meta{font-size:14px;color:#aab7ca;line-height:1.5}article h3{margin:0 0 8px;font-size:18px}.status{white-space:pre-wrap;min-height:20px;color:#74dfd4}a{color:#74dfd4}dialog{border:1px solid #485471;border-radius:12px;background:#151b2d;color:#fff;width:min(95vw,530px);max-height:90vh;overflow:auto}dialog::backdrop{background:#000b}[hidden]{display:none!important}#count{color:#2ce6ce}#entries{margin-top:16px}#reset-preview{color:#ffd478}
 </style></head><body><main>
 <header><div><h1>POG Finder</h1><small>Store 1518 · Placement review</small></div><button id="logout" hidden>Sign out</button></header>
 <div id="message" class="status" role="status"></div>
 <section id="login"><h2>Administrator sign-in</h2><p class="muted">Only the email authorized by Brennan can review requests. Associates do not need an account.</p>
-<form id="auth-form"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Password<input id="password" type="password" autocomplete="current-password" minlength="12" required></label><div class="row"><button class="primary" type="submit">Sign in</button><button id="signup" type="button">Set up account</button></div></form><p class="meta">First visit? Set up the account with your authorized email and a strong password, confirm your email, then sign in here.</p></section>
+<form id="auth-form"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Password<input id="password" type="password" autocomplete="current-password" minlength="12" required></label><label class="remember"><input id="remember" type="checkbox" checked>Keep me signed in on this device</label><div class="row"><button class="primary" type="submit">Sign in</button><button id="signup" type="button">Set up account</button></div></form><p class="meta">First visit? Set up the account with your authorized email and a strong password, confirm your email, then sign in here.</p></section>
 <div id="dashboard" hidden>
 <section><h2>Pending requests: <span id="count">0</span></h2><div class="row"><button id="pending" aria-pressed="true">Pending</button><button id="approved" aria-pressed="false">Approved</button><button id="archive" aria-pressed="false">History</button><button id="reload">Refresh</button></div></section>
 <section id="reset" hidden><h2>Clear associate placements for a reset</h2><p class="meta">Select an aisle, POG, or exact segment. Only approved associate-made placements in the selected scope will be retired; official PDF locations and unrelated placements are unchanged.</p><div class="row"><label>Aisle<select id="aisle"></select></label><label>POG<select id="code"></select></label><label>Segment<select id="segment"></select></label></div><p id="reset-preview"></p><button id="bulk" class="danger" disabled>Clear selected placements</button></section>
@@ -15,21 +15,89 @@
 </main><script src="placement-core.js"></script><script>
 'use strict';
 const C=PogPlacement,$=id=>document.getElementById(id),say=s=>$('message').textContent=s,show=(id,v)=>$(id).hidden=!v;
-let token='',rows=[],tab='pending',busy=false,editId=null;
+let token='',expires=0,session=null,persisted=false,refreshTask=null,rows=[],tab='pending',busy=false,editId=null;
+const SESSION_KEY='pog-finder.placement-admin.1518.session.v1';
+const lost=message=>Object.assign(Error(message),{authLost:true});
+function savedSession(){try{const s=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');return s&&typeof s.id==='string'&&typeof s.refresh==='string'&&s.refresh?{id:s.id,refresh:s.refresh}:null}catch{return null}}
+function saveSession(s){try{localStorage.setItem(SESSION_KEY,JSON.stringify({id:s.id,refresh:s.refresh}));return true}catch{return false}}
+function forgetSession(id){try{if(!id||savedSession()?.id===id)localStorage.removeItem(SESSION_KEY)}catch{}}
+function locked(fn){return navigator.locks?.request?navigator.locks.request(SESSION_KEY,fn):Promise.resolve().then(fn)}
+function clearDashboard(){token='';expires=0;session=null;persisted=false;rows=[];tab='pending';$('entries').replaceChildren();$('count').textContent='0';if($('edit').open)$('edit').close();show('dashboard',false);show('logout',false);show('login',true)}
+function failSession(e){if(e?.authLost){if(e.sessionId&&session&&session.id!==e.sessionId)return true;if(session)forgetSession(session.id);clearDashboard();say(e.message);return true}return false}
+function expiredResponse(e){return [400,401,403,404].includes(e?.status)&&e?.code!=='over_request_rate_limit'}
+async function verifyAdmin(t){let allowed;try{allowed=await C.api(C.BASE+'/rest/v1/pog_placement_admins?select=email',{},t)}catch(e){if([401,403].includes(e.status))throw lost('Your administrator session has expired. Please sign in again.');throw e}if(!Array.isArray(allowed)||allowed.length!==1)throw lost('This account is not authorized to review placements.')}
+function access(res){const life=Number(res?.expires_in),end=Number(res?.expires_at)*1000;const deadline=Number.isFinite(end)&&end>0?end:Number.isFinite(life)&&life>0?Date.now()+life*1000:0;if(!res?.access_token||!res?.refresh_token||deadline<=Date.now())throw Error('The sign-in server returned an incomplete session. Please try again.');return {access:res.access_token,refresh:res.refresh_token,expires:deadline}}
+async function renew(rt){try{return access(await C.api(C.BASE+'/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:rt})}))}catch(e){if(expiredResponse(e))throw lost('Your saved session has expired. Please sign in again.');throw e}}
+async function getToken(force=false){
+ if(!session)throw lost('Please sign in again.');
+ const id=session.id;
+ if(refreshTask?.id===id)return refreshTask.promise;
+ const task={id,promise:locked(async()=>{
+  if(!session||session.id!==id)throw lost('Your session was signed out. Please sign in again.');
+  if(persisted){const saved=savedSession();if(!saved||saved.id!==id)throw lost('Your session was signed out or changed in another tab. Please sign in again.');session=saved;}
+  if(!force&&token&&expires>Date.now()+60000)return token;
+  const updated=await renew(session.refresh);
+  if(!session||session.id!==id||persisted&&savedSession()?.id!==id)throw lost('Your session was signed out. Please sign in again.');
+  session={id,refresh:updated.refresh};
+  // Save each rotated refresh token immediately, even if the permissions
+  // check is temporarily offline. Do not display admin data until checked.
+  if(persisted&&!saveSession(session)){forgetSession(id);persisted=false;}
+  await verifyAdmin(updated.access);
+  if(!session||session.id!==id)throw lost('Your session was signed out. Please sign in again.');
+  token=updated.access;expires=updated.expires;return token;
+ }).catch(e=>{if(e.authLost)e.sessionId=id;throw e})};refreshTask=task;
+ try{return await task.promise}finally{if(refreshTask===task)refreshTask=null}
+}
+function revealDashboard(){show('login',false);show('dashboard',true);show('logout',true)}
+
 const fields=[['sku','New SKU (optional)'],['anchor_sku','Existing item SKU'],['anchor_upc','Existing item UPC'],['anchor_name','Existing item name'],['code','POG code'],['kind','Type (inline or planner)'],['dbkey','Planogram identifier'],['segment','Segment (e.g. 1 of 4)'],['location','Location number'],['month','Planogram date'],['aisle','Aisle (optional)'],['fixture','Fixture (optional)'],['map_date','Floorplan date (YYYY-MM-DD)']];
 function el(tag,text,cls){const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n}
 function button(text,fn,cls){const b=el('button',text,cls);b.type='button';b.onclick=fn;b.disabled=busy;return b}
 function setBusy(v){busy=v;for(const b of document.querySelectorAll('button'))b.disabled=v; if(!v)scope()}
-async function authorize(t){const allowed=await C.api(C.BASE+'/rest/v1/pog_placement_admins?select=email',{},t);if(!Array.isArray(allowed)||allowed.length!==1)throw Error('This account is not authorized to review placements.');token=t;show('login',false);show('dashboard',true);show('logout',true);await refresh()}
-async function sign(up){if(busy)return;const form=$('auth-form');if(!form.reportValidity())return;setBusy(true);say(up?'Setting up account…':'Signing in…');try{
-const body={email:$('email').value.trim(),password:$('password').value};const path=up?'/auth/v1/signup':'/auth/v1/token?grant_type=password';const res=await C.api(C.BASE+path,{method:'POST',body:JSON.stringify(body)});$('password').value='';
-if(res?.access_token){await authorize(res.access_token)}else if(up){say('Check your email for the confirmation link, then return here and sign in.')}else throw Error('No valid session was returned.');
-}catch(e){say(e.message)}finally{setBusy(false)}}
+async function sign(up){
+ if(busy)return;const form=$('auth-form');if(!form.reportValidity())return;setBusy(true);say(up?'Setting up account…':'Signing in…');
+ try{
+  const body={email:$('email').value.trim(),password:$('password').value},keep=$('remember').checked;
+  const path=up?'/auth/v1/signup':'/auth/v1/token?grant_type=password',res=await C.api(C.BASE+path,{method:'POST',body:JSON.stringify(body)});
+  $('password').value='';
+  if(res?.access_token){
+   const a=access(res);await verifyAdmin(a.access);
+   await locked(async()=>{forgetSession();session={id:crypto.randomUUID(),refresh:a.refresh};persisted=keep&&saveSession(session);token=a.access;expires=a.expires});
+   revealDashboard();await refresh();if(keep&&!persisted&&token)say('Signed in. This browser blocked remembering the session.');
+  }else if(up)say('Check your email for the confirmation link, then return here and sign in.');
+  else throw Error('No valid session was returned.');
+ }catch(e){say(e.message)}finally{setBusy(false)}
+}
 $('auth-form').onsubmit=e=>{e.preventDefault();void sign(false)};$('signup').onclick=()=>void sign(true);
-$('logout').onclick=async()=>{const old=token;token='';rows=[];$('entries').replaceChildren();show('dashboard',false);show('logout',false);show('login',true);say('Signed out.');try{await C.api(C.BASE+'/auth/v1/logout',{method:'POST'},old)}catch{}};
-async function refresh(){if(!token)return;const t=token;try{const data=await C.list('',t);if(token!==t)return;rows=data;$('count').textContent=rows.filter(r=>r.status==='pending').length;render();say('Updated '+new Date().toLocaleTimeString());}catch(e){say('Refresh failed: '+e.message+(e.status===401?' · Sign out and sign in again.':''));}}
+async function restore(){
+ const saved=savedSession();if(!saved)return;
+ setBusy(true);say('Restoring your administrator session…');session=saved;persisted=true;
+ try{await getToken(true);revealDashboard();await refresh()}
+ catch(e){if(!failSession(e)){clearDashboard();say('Could not restore saved sign-in. Check your connection and reload, or sign in manually.');}}
+ finally{setBusy(false)}
+}
+$('logout').onclick=async()=>{
+ if(busy)return;setBusy(true);
+ try{await locked(async()=>{
+  const old=session,id=old?.id,saved=persisted?savedSession():null,rt=saved?.id===id?saved.refresh:old?.refresh;
+  let at=token;const deadline=expires;forgetSession(id);clearDashboard();say('Signed out.');
+  try{if((!at||deadline<=Date.now()+1000)&&rt)at=(await renew(rt)).access;if(at)await C.api(C.BASE+'/auth/v1/logout?scope=local',{method:'POST'},at)}
+  catch{say('Signed out on this browser. Server sign-out could not be confirmed.')}
+ })}finally{setBusy(false)}
+};
+window.addEventListener('storage',e=>{
+ if(e.key!==SESSION_KEY&&e.key!==null)return;
+ if(persisted&&session&&savedSession()?.id!==session.id){clearDashboard();say('Signed out or changed in another tab.');}
+});
+async function refresh(){
+ if(!session)return;
+ try{
+  let t=await getToken(),data;try{data=await C.list('',t)}catch(e){if(e.status!==401)throw e;t=await getToken(true);data=await C.list('',t)}
+  if(token!==t||!session)return;rows=data;$('count').textContent=rows.filter(r=>r.status==='pending').length;render();say('Updated '+new Date().toLocaleTimeString());
+ }catch(e){if(!failSession(e))say('Refresh failed: '+e.message);}
+}
 $('reload').onclick=()=>void refresh();
-async function mutate(ids,patch){if(!token||busy||!ids.length)return;setBusy(true);try{let changed=0;for(let i=0;i<ids.length;i+=40){const group=ids.slice(i,i+40);const data=await C.api(C.TABLE+'?store_id=eq.'+C.STORE+'&id=in.('+group.join(',')+')',{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(patch)},token);changed+=Array.isArray(data)?data.length:0}if(changed!==ids.length)throw Error('Only '+changed+' of '+ids.length+' records were updated. Refresh the queue.');await refresh();say(changed+' placement'+(changed===1?'':'s')+' updated.')}catch(e){say('Update failed: '+e.message);await refresh()}finally{setBusy(false);render()}}
+async function mutate(ids,patch){if(!session||busy||!ids.length)return;setBusy(true);try{const current=await getToken();let changed=0;for(let i=0;i<ids.length;i+=40){if(token!==current||!session)throw lost('Session changed. Refresh the queue before trying again.');const group=ids.slice(i,i+40);const data=await C.api(C.TABLE+'?store_id=eq.'+C.STORE+'&id=in.('+group.join(',')+')',{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(patch)},current);changed+=Array.isArray(data)?data.length:0}if(changed!==ids.length)throw Error('Only '+changed+' of '+ids.length+' records were updated. Refresh the queue.');await refresh();say(changed+' placement'+(changed===1?'':'s')+' updated.')}catch(e){if(!failSession(e)){say('Update failed: '+e.message);await refresh()}}finally{setBusy(false);if(session)render()}}
 function edit(r){editId=r.id;$('fields').replaceChildren();for(const [key,label] of fields){const l=el('label',label),input=document.createElement('input');input.name=key;input.value=r[key]??'';if(key==='sku'||key==='anchor_sku'||key==='aisle')input.inputMode='numeric';l.append(input);$('fields').append(l)}$('edit').showModal()}
 $('cancel-edit').onclick=()=>$('edit').close();$('edit-form').onsubmit=e=>{e.preventDefault();const f=new FormData(e.currentTarget),p=Object.fromEntries(f);for(const k of Object.keys(p))p[k]=p[k].trim();p.sku=p.sku||null;p.aisle=p.aisle?Number(p.aisle):null;p.fixture=p.fixture||null;
 if(p.sku&&!C.validSku(p.sku)||!C.validSku(p.anchor_sku)||!C.validSegment(p.segment)||!/^\d{7,14}$/.test(p.anchor_upc)||!/^[A-Z0-9]{4}$/.test(p.code)||!['inline','planner'].includes(p.kind)||!p.location||!p.dbkey){say('Please correct the SKU, anchor, segment, or POG fields.');return}
@@ -42,5 +110,7 @@ function populate(id,values,label){const s=$(id),before=s.value;s.replaceChildre
 function scope(){const approved=rows.filter(r=>r.status==='approved');populate('aisle',[...new Set(approved.map(r=>r.aisle).filter(Boolean))].sort((a,b)=>a-b),'All aisles');let filtered=approved.filter(r=>!$('aisle').value||String(r.aisle)===$('aisle').value);populate('code',[...new Set(filtered.map(r=>r.code))].sort(),'All POGs');filtered=filtered.filter(r=>!$('code').value||r.code===$('code').value);populate('segment',[...new Set(filtered.map(r=>r.segment))].sort((a,b)=>parseInt(a)-parseInt(b)),'All segments');if(!$('code').value)$('segment').value='';$('segment').disabled=!$('code').value;filtered=filtered.filter(r=>!$('segment').value||r.segment===$('segment').value);const explicit=!!($('aisle').value||$('code').value);$('bulk').disabled=busy||!explicit||!filtered.length;$('reset-preview').textContent=explicit?filtered.length+' approved associate placement(s) in this scope.':'Choose at least an aisle or POG to continue.';return explicit?filtered:[]}
 for(const id of ['aisle','code','segment'])$(id).onchange=scope;
 $('bulk').onclick=()=>{const chosen=scope();if(chosen.length&&confirm('Retire '+chosen.length+' approved associate placement(s)? The official PDFs will not be changed.'))void mutate(chosen.map(r=>r.id),{status:'retired'})};
-setInterval(()=>{if(token&&!busy&&!document.hidden)void refresh()},30000);
+setInterval(()=>{if(session&&!busy&&!document.hidden)void refresh()},30000);
+document.addEventListener('visibilitychange',()=>{if(session&&!busy&&!document.hidden)void refresh()});
+void restore();
 </script></body></html>

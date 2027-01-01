@@ -1,6 +1,6 @@
 const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:assert/strict'),{makeFloorplan,profile}=require('./floorplan-fixture.cjs');
 (async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});try{
- const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});
+ const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' });
  const poll=async fn=>{for(let i=0;i<120;i++){if(await page.evaluate(fn))return;await page.waitForTimeout(250);}throw Error("Floorplan condition timed out");};
  const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  const needle="show('app');show('boot',false);applyPrefs();restore();requestPortraitLock();requestAnimationFrame(animation);";
@@ -48,7 +48,10 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
   const planner=[{...hit,location:'3',upc:'84003832971'}];
   for(const [kind,hits] of [['inline',inline],['planner',planner]])floorTest.state[kind]={kind,hits,map:Pog.makeMap(hits),name:kind+'.pdf',pages:2};
  });
- const type=async value=>{await page.locator('#type').click();await page.locator('#scan').fill(value);await page.locator('#scan').press('Enter')};
+ const manual=page.locator('#manual-code'),dialog=page.locator('#manual-modal');
+ const openManual=async()=>{await page.locator('#type').tap();assert.equal(await dialog.isVisible(),true,'one tap opens dedicated entry');assert.equal(await manual.evaluate(el=>document.activeElement===el),true,'one tap focuses the numeric field');assert.equal(await manual.getAttribute('inputmode'),'numeric');assert.equal(await page.locator('#scan').getAttribute('inputmode'),'none','hardware field never changes input mode')};
+ const type=async value=>{await openManual();await manual.fill(value);await manual.press('Enter');assert.equal(await dialog.isVisible(),false)};
+
  await type('5363395');
  assert.equal(await page.locator('#product').innerText(),'SKU TEST PRODUCT');
  assert.equal(await page.locator('#sku').innerText(),'SKU 5363395');
@@ -60,16 +63,41 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
  assert.match(await page.locator('#website').getAttribute('href'),/5363395[.]html$/);
  await page.locator('#planner-tab').click();
  assert.equal(await page.locator('#location').innerText(),'Location 3');
- await type('0123456');
+ // The iOS number pad checkmark may emit only blur, not Return.
+ await openManual();await manual.fill('0123456');
+ await manual.evaluate(el=>el.blur());
+ assert.equal(await dialog.isVisible(),false,'iOS Done/blur submits valid SKU');
  assert.equal(await page.locator('#product').innerText(),'LEADING ZERO SKU');
+ // Invalid/incomplete entries remain editable; explicit Go handles the native keyboard fallback.
+ await openManual();await manual.fill('53633');await manual.evaluate(el=>el.blur());
+ assert.equal(await dialog.isVisible(),true,'incomplete Done does not close or search');
+ await page.locator('#manual-go').tap();
+ assert.match(await page.locator('#manual-error').innerText(),/7-digit SKU/);
+ await manual.fill('5363395');
+ assert.equal(await dialog.isVisible(),true,'seven digits alone must not trigger a search');
+ await page.locator('#manual-go').tap();
+ assert.equal(await dialog.isVisible(),false,'explicit Go submits even without keyboard Return');
+ assert.equal(await page.locator('#product').innerText(),'SKU TEST PRODUCT');
+ await openManual();await manual.fill('0123456');await page.getByRole('button',{name:'Cancel manual entry'}).tap();
+ assert.equal(await dialog.isVisible(),false,'cancel closes dialog');
+ assert.equal(await page.locator('#product').innerText(),'SKU TEST PRODUCT','cancel never submits typed SKU');
+ assert.equal(await page.locator('#scan').evaluate(el=>document.activeElement===el),true,'scanner focus restored after cancel');
  await type('9999999');
  assert.match(await page.locator('#status').innerText(),/Not found/);
  assert.equal(await page.evaluate(()=>floorTest.state.results.length),0);
- await type('840038329700');
+ await openManual();await manual.fill('8400383');
+ assert.equal(await dialog.isVisible(),true,'do not prematurely treat a UPC prefix as SKU');
+ await manual.fill('840038329700');await manual.press('Enter');
+ assert.equal(await dialog.isVisible(),false);
+
  assert.equal(await page.locator('#product').innerText(),'SKU TEST PRODUCT');
  assert.match(await page.locator('#status').innerText(),/^Barcode 840038329700/);
  assert.equal(await page.evaluate(()=>Pog.lookup('5363395','code_128',[floorTest.state.inline]).length),0);
- console.log('Manual SKU Go: exact match, leading zero, multiple locations/markers, planner, not found, subsequent UPC, camera barcode-only passed');
+ // A hardware scanner still feeds the original field and Enter submits directly.
+ await page.locator('#scan').fill('840038329700');await page.locator('#scan').press('Enter');
+ assert.equal(await page.locator('#product').innerText(),'SKU TEST PRODUCT');
+ assert.equal(await page.locator('#scan').evaluate(el=>document.activeElement===el),true);
+ console.log('Manual SKU Go: one-tap focus, emulated iOS Done blur, explicit Go, cancel, partial input, hardware scanner, exact match, multiple locations, missing SKU and UPC passed');
 assert.deepEqual(errors,[]);console.log('Floorplan browser: private profile and map import, offline cached geometry refresh, stale selected segment, estimated segment status and narrower highlight, PDF map rendering, zoom and back passed.');
  }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
 

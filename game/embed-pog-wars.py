@@ -43,6 +43,73 @@ replace_once("'No matching UPC in the imported planograms. Scan another item or 
 replace_once("h.note||'Barcode '+state.raw+' · Scan next item'", "h.note||(state.skuInput?'SKU ':'Barcode ')+state.raw+' · Scan next item'")
 replace_once("closeCamera();submit(result.rawValue,result.format);", "closeCamera();submit(result.rawValue,result.format,false);")
 
+
+# A dedicated manual input avoids iOS changing inputmode on an already focused scan field.
+manual_css = """
+#manual-modal{place-items:start center;padding-top:max(16px,calc(env(safe-area-inset-top) + 12px));}
+#manual-modal .dialog{max-height:none}
+#manual-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+#manual-code{min-width:0;width:100%;box-sizing:border-box;border:1px solid var(--outline);border-radius:9px;background:var(--bg);color:var(--white);font-size:20px;font-weight:650;padding:13px 12px;min-height:50px}
+#manual-code::placeholder{color:var(--dim)}
+#manual-go{min-width:78px;min-height:50px;background:var(--teal);color:#080b16;font-weight:750}
+#manual-error{grid-column:1/-1;color:#ff999f;font-size:14px}
+"""
+manual_markup = '<div class="modal" id="manual-modal" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="manual-heading"><div class="dialog-head"><h2 id="manual-heading">Type SKU or UPC</h2><button type="button" class="dialog-close" data-close="manual-modal" aria-label="Cancel manual entry">×</button></div><div class="dialog-body"><form id="manual-form" novalidate><input id="manual-code" type="text" inputmode="numeric" enterkeyhint="go" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="7-digit SKU or full UPC" placeholder="SKU or UPC" aria-describedby="manual-error"><button id="manual-go" type="submit">Go</button><div id="manual-error" role="status" hidden></div></form></div></div></div>'
+replace_once('</style></head>',manual_css+'\n</style></head>')
+replace_once('<div class="modal" id="settings-modal"',manual_markup+'<div class="modal" id="settings-modal"')
+replace_once("function modal(id,open){const el=$(id)", "function modal(id,open){if(id==='manual-modal'&&!open){manualInput=false;manualKeyboardOpen=false;manualViewport=null;if(document.activeElement===$('manual-code'))$('manual-code').blur();}const el=$(id)")
+manual_handler = r"""
+// Keep the physical scanner input and its inputmode=none separate from the phone keyboard.
+const iosManualDone=/iPad|iPhone|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let manualKeyboardOpen=false,manualViewport=null;
+function validManualCode(raw){return /^[0-9]{7}$/.test(raw)||Pog.keysFromScan(raw).length>0}
+function finishManual(fromDismiss=false){
+ if(!manualInput||$('manual-modal').hidden||state.busy)return;
+ const raw=$('manual-code').value.trim();
+ if(!validManualCode(raw)){
+  if(!fromDismiss){say('manual-error','Enter a 7-digit SKU or full 8–14 digit barcode.');show('manual-error');$('manual-code').focus()}
+  return;
+ }
+ // Close first so the blur/viewport events produced by closing cannot submit twice.
+ modal('manual-modal',false);submit(raw);
+}
+function startManual(){
+ if(state.busy||!$('manual-modal').hidden)return;
+ const input=$('manual-code'),scan=$('scan');
+ manualInput=true;manualKeyboardOpen=false;
+ const vv=window.visualViewport;
+ manualViewport=vv?{width:vv.width,height:vv.height}:null;
+ input.value=scan.value.trim();scan.value='';show('manual-error',false);
+ modal('manual-modal',true);
+ // Focus in the original trusted tap, with no await, timer or already-focused field.
+ input.focus({preventScroll:true});
+}
+button('type',startManual);
+$('manual-form').addEventListener('submit',e=>{e.preventDefault();finishManual()});
+$('manual-code').addEventListener('input',()=>show('manual-error',false));
+// iOS number-pad Done/checkmark may blur without emitting Enter or a form submit.
+// Never search on each digit: seven digits might be the start of a longer UPC.
+$('manual-code').addEventListener('blur',e=>{
+ if(iosManualDone&&manualInput&&!$('manual-modal').hidden&&document.visibilityState==='visible'&&!e.relatedTarget)finishManual(true);
+});
+// Some iOS builds hide the keyboard but leave the field focused. Treat an observed
+// keyboard opening and re-expansion as Done; ignore viewport width/orientation changes.
+window.visualViewport?.addEventListener('resize',()=>{
+ if(!iosManualDone||!manualInput||$('manual-modal').hidden||!manualViewport||document.visibilityState!=='visible')return;
+ const vv=window.visualViewport;
+ if(Math.abs(vv.width-manualViewport.width)>5){manualKeyboardOpen=false;manualViewport={width:vv.width,height:vv.height};return}
+ const delta=manualViewport.height-vv.height;
+ if(delta>100)manualKeyboardOpen=true;
+ else if(manualKeyboardOpen&&delta<40){manualKeyboardOpen=false;finishManual(true)}
+});
+// Tapping Go or Cancel must be handled by that button, not by the input losing focus.
+for(const b of $('manual-modal').querySelectorAll('button')){
+ b.addEventListener('pointerdown',e=>{if(e.isPrimary)e.preventDefault()});
+ b.addEventListener('mousedown',e=>e.preventDefault());
+}
+"""
+replace_once("button('type',()=>{manualInput=true;syncHomeShowcase();$('scan').inputMode='numeric';$('scan').focus();$('scan').select()});",manual_handler)
+
 # Independently stored map, with optional online updates.
 floor_core=(root/'floorplan-core.js').read_text(encoding='utf-8')
 floor_view=(root/'floorplan-view.js').read_text(encoding='utf-8')
@@ -58,7 +125,7 @@ replace_once('<input type="file" id="pdf-file"', '<input type="file" id="floor-f
 replace_once('<div class="modal" id="settings-modal"', '<div class="modal" id="floor-modal" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="floor-map-title"><div class="dialog-head"><h2 id="floor-map-title">Store floorplan</h2><button class="dialog-close" data-close="floor-modal" aria-label="Back to planogram">×</button></div><div id="floor-map-status" role="status"></div><div id="floor-view"><canvas id="floor-canvas"></canvas></div><div class="floor-tools"><button id="floor-minus">−</button><button id="floor-fit">Fit</button><button id="floor-plus">+</button><button data-close="floor-modal">Back</button></div></div></div><div class="modal" id="settings-modal"')
 replace_once("say('product',h.name);","say('product',h.name);floorResult(h);")
 replace_once("say('kind',h.kind.toUpperCase()+' · '+(h.month||'Date not listed'));","say('kind',h.kind.toUpperCase()+' · '+compactMonth(h.month||'Date not listed'));")
-replace_once("function modal(id,open){const el=$(id)", "function modal(id,open){if(id==='floor-modal'&&!open){++floorSeq;PogFloorplanView.stop($('floor-canvas'));}const el=$(id)")
+replace_once("function modal(id,open){if(id==='manual-modal'", "function modal(id,open){if(id==='floor-modal'&&!open){++floorSeq;PogFloorplanView.stop($('floor-canvas'));}if(id==='manual-modal'")
 replace_once("await localStore.clear();","await localStore.clear();prefs.autoFloorplan=false;savePrefs();if(floorSyncTask)await floorSyncTask;await floorWrite(null);floorInfo();")
 # Existing v1 manifests remain compatible.
 replace_once("files[k]={size:f.size,sha256:f.sha256}}return files}", "files[k]={size:f.size,sha256:f.sha256}}return {...files,...PogFloorRemote.optional(m.files)}}")
@@ -78,9 +145,9 @@ start=html.rfind('<script',0,html.index(needle));assert start>=0
 html=html[:start]+'<script>\n'+engine+'\n'+orbit+'\n'+floor_core+'\n'+floor_view+'\n'+floor_remote+'\n</script>\n'+html[start:]
 html=html.replace(needle,hook+'\n'+floor_hook+'\n'+needle,1)
 html=html.replace('https://proxy.cors.dev; object-src', 'https://proxy.cors.dev https://sypbbocvdbqjkzdpbdty.supabase.co; object-src',1)
-html=html.replace('Universal Edition v1.19','Universal Edition v1.34').replace('Universal v1.19','Universal v1.34')
+html=html.replace('Universal Edition v1.19','Universal Edition v1.35').replace('Universal v1.19','Universal v1.35')
 assert 'class TapGate' in html and 'function openWars()' in html
-assert 'Universal v1.34' in html
+assert 'Universal v1.35' in html
 # Explicitly suspend the expensive POG background while the overlay owns the screen.
 old='function animation(now){drawFrame(now);requestAnimationFrame(animation)}'
 assert html.count(old)==1

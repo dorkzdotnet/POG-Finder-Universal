@@ -91,3 +91,9 @@ If the segment count is known and the fixture-facing side is established, select
 
 - Type a seven-digit SKU and press Go/Enter to search the exact SKU across saved inline and planner PDFs, including all matching locations.
 - Full UPC, camera and OCR scan handling remain unchanged; no reimport is needed.
+
+### Universal v1.35 — iPhone manual entry
+
+- Type opens a dedicated numeric SKU/UPC dialog with a visible Go button and synchronous focus rather than changing the hardware-scanner field.
+- Enter/Go searches immediately. On iOS, the keyboard Done/checkmark (blur or observed keyboard dismissal) submits a valid code; partial input stays editable and Cancel dismisses without searching.
+- The camera and hardware-scanner field/lookup remain unchanged.

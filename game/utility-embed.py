@@ -38,5 +38,5 @@ def upgrade_utility(html,root):
  i=html.rfind('<script',0,html.index(marker))
  html=html[:i]+'<script>\n'+scripts+'\n</script>\n'+html[i:]
  one("show('app');show('boot',false);applyPrefs();restore();requestPortraitLock();requestAnimationFrame(animation);",(root/'utility-hook.js').read_text()+"\nshow('app');show('boot',false);applyPrefs();restore();requestPortraitLock();requestAnimationFrame(animation);")
- html=html.replace('Universal Edition v1.44','Universal Edition v2.0.1').replace('Universal v1.44','Universal v2.0.1')
+ html=html.replace('Universal Edition v1.44','Universal Edition v2.0.2').replace('Universal v1.44','Universal v2.0.2')
  return html

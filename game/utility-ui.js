@@ -77,7 +77,7 @@ function mount(node,a){
   const rank={overdue:0,in_progress:1,not_started:2,completed:3};
   entries.sort((a,b)=>sort==='aisle'?(U.aisles(a,allTargets)[0]||999)-(U.aisles(b,allTargets)[0]||999):sort==='status'?rank[U.status(record(a))]-rank[U.status(record(b))]:(record(a).due_date||'9999').localeCompare(record(b).due_date||'9999'));
   if(!entries.length)list.append(make('p','ut-note','No '+(filter==='all'?'inline POGs dated this month.':'POGs in this filter.')));
-  for(const g of entries){const r=record(g),state=U.status(r),card=make('article','ut-card '+state),line=make('div','ut-row'),name=make('strong','ut-grow',g.code);line.append(name,make('small','',U.mapLabel(g,allTargets,a.index)));card.append(line,make('h3','',g.name),make('div','ut-state '+state,U.statusText(state)+(state==='overdue'?' · Past due '+r.due_date:'')),make('small','','Due: '+(r.due_date||'Not assigned')+(r.completed_by?' · Completed by '+r.completed_by+' · '+(r.completed_at?new Date(r.completed_at).toLocaleDateString():'') :'')));
+  for(const g of entries){const r=record(g),state=U.status(r),card=make('article','ut-card '+state),line=make('div','ut-row'),name=make('strong','ut-grow',g.code);line.append(name,make('small','',U.mapLabel(g,allTargets,a.index)));card.append(line,make('h3','',g.name),...(U.coverageLabel(g)?[make('small','',U.coverageLabel(g))]:[]),make('div','ut-state '+state,U.statusText(state)+(state==='overdue'?' · Past due '+r.due_date:'')),make('small','','Due: '+(r.due_date||'Not assigned')+(r.completed_by?' · Completed by '+r.completed_by+' · '+(r.completed_at?new Date(r.completed_at).toLocaleDateString():'') :'')));
    const row=make('div','ut-tools'),v=btn('View POG',()=>showDiagram(g,null,showList)),d=btn('Due date',()=>dueEdit(g)),c=btn(r.status==='completed'?'Edit status':'Complete / status',()=>complete(g));
    d.disabled=c.disabled=!loaded||!store||!g.key;row.append(v,d,c);card.append(row);list.append(card)
   }body.append(list);list.scrollTop=scroll;
@@ -86,6 +86,10 @@ function mount(node,a){
   const [x,y,w,h]=[r[0],r[1],r[2]-r[0],r[3]-r[1]];if(w<=0||h<=0)return;
   ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.drawImage(base,0,0);ctx.fillStyle=col+(selected?'48':'37');ctx.fillRect(x,y,w,h);ctx.restore();
   const width=Math.max(2.6,Math.min(6,base.width*.0028));ctx.save();ctx.strokeStyle=col;ctx.shadowColor=col;ctx.shadowBlur=Math.max(7,Math.min(28,Math.min(w,h)*.54));ctx.lineWidth=width*(selected?2.6:1.5);ctx.strokeRect(x,y,w,h);ctx.shadowBlur=0;ctx.lineWidth=width;ctx.strokeRect(x,y,w,h);if(selected){ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(1,width*.32);ctx.strokeRect(x,y,w,h)}ctx.restore()
+ }
+ function outline(ctx,r,col,base,selected=false){
+  const [x,y,w,h]=[r[0],r[1],r[2]-r[0],r[3]-r[1]];if(w<=0||h<=0)return;
+  ctx.save();ctx.strokeStyle=col;ctx.lineWidth=Math.max(1.2,Math.min(2.8,base.width*.00095));ctx.shadowColor=col;ctx.shadowBlur=selected?5:2;ctx.strokeRect(x,y,w,h);ctx.restore();
  }
  function viewTools(host,canvas,flipMap=false){
   const g=PogFloorplanView.gestures(host,canvas,flipMap&&flipped),tools=make('div','ut-tools');
@@ -98,17 +102,18 @@ function mount(node,a){
   const sequence=renderId,groupsOnMap=monthly?chosenGroups():groups,ts=allTargets.filter(t=>groupsOnMap.includes(t.g));
   const desc=make('div','ut-note'),select=make('select'),host=make('div','ut-view'),canvas=make('canvas'),base=make('canvas');host.append(canvas);select.hidden=true;select.setAttribute('aria-label','Choose POG revision');body.append(desc,select,host);
   const {g,tools}=viewTools(host,canvas,true),back=btn('Back',monthly?showList:()=>{dispose();a.close()}),confirm=btn('Confirm',()=>{if(!selection)return;const {g,s}=selection;showDiagram(g,s,()=>showMap(monthly))},'ut-primary');confirm.disabled=true;body.append(tools);const actions=make('div','ut-tools');actions.append(back,confirm);body.append(actions);
-  let mapping,down=null,hold=0;
+  let mapping,down=null,hold=0;const footprints=monthly?groupsOnMap.flatMap(g=>U.fullBounds(g,a.index).map(r=>({g,s:null,r,exact:false,estimated:false}))):[];
   const oldCleanup=viewCleanup;viewCleanup=()=>{oldCleanup();clearTimeout(hold)};
   const paint=()=>{if(!mapping||disposed||sequence!==renderId)return;const ctx=canvas.getContext('2d',{alpha:false});ctx.drawImage(base,0,0);ctx.fillStyle='rgba(8,11,22,.54)';ctx.fillRect(0,0,base.width,base.height);
    const pt=r=>[(r[0]-mapping.r[0])*mapping.scale,(r[1]-mapping.r[1])*mapping.scale,(r[2]-mapping.r[0])*mapping.scale,(r[3]-mapping.r[1])*mapping.scale];
-   if(monthly){for(const z of U.mapHighlights(groupsOnMap,ts,records)){for(const r of z.rects)neon(ctx,pt(r),z.color,base,false)}}
+   const highlights=monthly?U.mapHighlights(groupsOnMap,ts,records,a.index):[];
+   if(monthly){for(const z of highlights){for(const r of z.rects)neon(ctx,pt(r),z.color,base,false);for(const r of z.outline)outline(ctx,pt(r),z.color,base)}}
    else{const seen=new Set();for(const t of ts){const r=pt(t.r),key=r.join(',');if(seen.has(key))continue;seen.add(key);ctx.strokeStyle=U.palette[groupsOnMap.indexOf(t.g)%U.palette.length]+'c0';ctx.lineWidth=Math.max(2,base.width*.0014);ctx.strokeRect(r[0],r[1],r[2]-r[0],r[3]-r[1])}}
-   if(selection){const col=monthly?(U.mapHighlights(groupsOnMap,ts,records).find(z=>z.groups.includes(selection.g))?.color||'#4bf7e1'):'#4bf7e1';const b=selection.s?[selection.r]:U.groupBounds(selection.g,ts);for(const r of b)neon(ctx,pt(r),col,base,true)}
+   if(selection){const col=monthly?(highlights.find(z=>z.groups.includes(selection.g))?.color||'#4bf7e1'):'#4bf7e1';const b=selection.s?[selection.r]:U.groupBounds(selection.g,ts);for(const r of b)neon(ctx,pt(r),col,base,true);if(monthly&&!selection.s)for(const f of footprints.filter(f=>f.g===selection.g))outline(ctx,pt(f.r),col,base,true)}
   };
-  function choose(item){selection=item;confirm.disabled=!item;desc.textContent=item?item.g.code+' · '+(item.s?'Segment '+item.s.segment:'Entire POG')+' · '+item.g.name+' · '+U.type(item.g.kind)+' · '+(item.g.month||'Date unknown')+' · '+U.mapLabel(item.g,ts,a.index)+(item.estimated?' · Estimated segment':''):'Tap a segment · Hold to select the entire POG';paint()}
+  function choose(item){selection=item;confirm.disabled=!item;desc.textContent=item?item.g.code+' · '+(item.s?'Segment '+item.s.segment:'Entire POG')+' · '+item.g.name+' · '+U.type(item.g.kind)+' · '+(item.g.month||'Date unknown')+' · '+U.mapLabel(item.g,ts,a.index)+(monthly&&U.coverageLabel(item.g)?' · '+U.coverageLabel(item.g):'')+(item.estimated?' · Estimated segment':''):'Tap a segment · Hold to select the entire POG';paint()}
   function pick(e,whole){if(!mapping)return;const b=canvas.getBoundingClientRect();let x=(e.clientX-b.left)/b.width,y=(e.clientY-b.top)/b.height;if(flipped){x=1-x;y=1-y}x=mapping.r[0]+x*base.width/mapping.scale;y=mapping.r[1]+y*base.height/mapping.scale;
-   const hits=U.pointTargets(ts,x,y),seen=new Set();selectionOptions=[];for(const t of hits){const sh=whole||monthly||!t.exact?null:t.s,k=t.g.id+'|'+(sh?.segment||'whole');if(seen.has(k))continue;seen.add(k);selectionOptions.push({...t,s:sh})}
+   const hits=U.pointTargets(ts,x,y),seen=new Set();if(monthly&&!hits.length)hits.push(...U.pointTargets(footprints,x,y));selectionOptions=[];for(const t of hits){const sh=whole||monthly||!t.exact?null:t.s,k=t.g.id+'|'+(sh?.segment||'whole');if(seen.has(k))continue;seen.add(k);selectionOptions.push({...t,s:sh})}
    select.replaceChildren();for(const [i,t] of selectionOptions.entries())select.append(new Option(U.selectionLabel(t.g)+' · '+(t.s?t.s.segment:'Entire POG'),String(i)));select.hidden=selectionOptions.length<2;choose(selectionOptions[0]||null)
   }
   select.onchange=()=>choose(selectionOptions[+select.value]);
@@ -117,17 +122,36 @@ function mount(node,a){
   host.addEventListener('pointermove',e=>{if(down&&e.pointerId===down.id&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>10){down.cancel=true;clearTimeout(hold)}});
   for(const type of ['pointercancel','lostpointercapture'])host.addEventListener(type,e=>{if(down?.id===e.pointerId){down=null;clearTimeout(hold)}});
   host.addEventListener('pointerup',e=>{if(down?.id===e.pointerId){clearTimeout(hold);if(!down.cancel&&!down.held)pick(e,false);down=null}});
-  redrawMap=paint;status(monthly?'Highlighted POGs · Red overdue · Green completed · Other colors outstanding':'Tap a segment or hold to select the entire POG.');desc.textContent='Opening map…';
+  redrawMap=paint;status(monthly?'Glow: reset segments · Thin outline: full POG for partial resets · Red overdue · Green completed':'Tap a segment or hold to select the entire POG.');desc.textContent='Opening map…';
   let doc;try{doc=await a.mapDoc();mapping=await PogPlacementPicker.raster(doc,1,a.index.crop,base);if(disposed||sequence!==renderId)return;canvas.width=base.width;canvas.height=base.height;selection=null;choose(null);if(!ts.length)desc.textContent='No mapped POGs in this view.';g.reset()}catch(e){if(sequence===renderId)desc.textContent='Unable to open floorplan. Try importing it again.'}finally{if(doc)await doc.destroy()}
  }
  async function showDiagram(group,segment,back){
   const pages=segment?segment.pages:group.pages;let i=0,whole=false,task=0,currentDoc=null;
-  screen('diagram',group.code+' · '+U.type(group.kind));status(group.name+' · '+(group.month||'Date not listed'));
+  screen('diagram',group.code+' · '+U.type(group.kind));status(group.name+' · '+(group.month||'Date not listed')+(U.coverageLabel(group)?' · '+U.coverageLabel(group):''));
   const desc=make('div','ut-note'),host=make('div','ut-view'),canvas=make('canvas');host.append(canvas);body.append(desc,host);
   const {g,tools}=viewTools(host,canvas),prev=btn('‹',()=>open(i-1)),next=btn('›',()=>open(i+1)),pageBtn=btn('Page',()=>{whole=!whole;open(i)}),nav=make('div','ut-tools'),choose=make('select');choose.setAttribute('aria-label','Choose segment');
   for(const [j,d] of pages.entries())choose.append(new Option((d.segment?'Segment '+d.segment:'Page '+d.page)+' · PDF p. '+d.page,String(j)));
-  choose.onchange=()=>open(+choose.value);nav.append(prev,choose,next);tools.append(pageBtn);body.append(nav,tools,btn('Back',back));
-  const cleanup= viewCleanup;viewCleanup=()=>{cleanup();++task;if(currentDoc){void currentDoc.destroy().catch(()=>{});currentDoc=null}};
+  choose.onchange=()=>open(+choose.value);nav.append(prev,choose,next);tools.append(pageBtn);
+  const scope=segment?'segment':'POG',downloads=U.exportPages(group,segment),filename=U.exportFilename(group,segment),downloadStatus=make('div','ut-note'),actions=make('div','ut-tools');
+  downloadStatus.hidden=true;downloadStatus.setAttribute('role','status');
+  let exportActive=true,exportDoc=null,exportUrl=null,exporting=false;
+  function saveLocal(){const link=make('a');link.href=exportUrl;link.download=filename;document.body.append(link);link.click();link.remove()}
+  const download=btn('Download '+scope+' PDF',async()=>{
+   if(exportUrl){saveLocal();return}if(exporting||!downloads.length)return;
+   exporting=true;download.disabled=true;downloadStatus.hidden=false;downloadStatus.textContent='Preparing '+downloads.length+' PDF page'+(downloads.length===1?'':'s')+'…';
+   try{
+    if(a.exportPdf){const result=await a.exportPdf({kind:group.kind,code:group.code,dbkey:group.dbkey,month:group.month,pages:downloads.map(d=>d.page),filename});if(exportActive)downloadStatus.textContent=result||'PDF saved.'}
+    else{
+     exportDoc=await a.segmentDoc(downloads[0]);if(!exportActive)return;
+     const blob=await U.renderPdf(exportDoc,downloads,(i,total)=>{if(exportActive)downloadStatus.textContent='Preparing PDF page '+i+' of '+total+'…'},()=>exportActive);
+     if(!exportActive)return;exportUrl=URL.createObjectURL(blob);
+     download.textContent='Save PDF again';downloadStatus.textContent='PDF ready · '+downloads.length+' full source page'+(downloads.length===1?'':'s');saveLocal();
+    }
+   }catch(e){if(exportActive)downloadStatus.textContent=e.message||'PDF export failed. Try again.'}
+   finally{if(exportDoc){const doc=exportDoc;exportDoc=null;try{await doc.destroy()}catch{}}exporting=false;if(exportActive)download.disabled=false}
+  },'ut-primary');
+  download.disabled=!downloads.length;actions.append(btn('Back',back),download);body.append(nav,tools,downloadStatus,actions);
+  const cleanup=viewCleanup;viewCleanup=()=>{cleanup();++task;exportActive=false;if(currentDoc){void currentDoc.destroy().catch(()=>{});currentDoc=null}if(exportDoc){void exportDoc.destroy().catch(()=>{});exportDoc=null}if(exportUrl){const url=exportUrl;setTimeout(()=>URL.revokeObjectURL(url),60000);exportUrl=null}};
   let down=null;host.addEventListener('pointerdown',e=>{if(down){down=null;return}const b=canvas.getBoundingClientRect();if(b.width<=host.clientWidth+3)down={x:e.clientX,y:e.clientY,id:e.pointerId}});
   host.addEventListener('pointerup',e=>{if(down?.id===e.pointerId){const dx=e.clientX-down.x,dy=e.clientY-down.y;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.4)open(i+(dx<0?1:-1));down=null}});host.addEventListener('pointercancel',()=>down=null);
   async function open(n){if(n<0||n>=pages.length||disposed)return;i=n;const token=++task,d=pages[n];prev.disabled=n===0;next.disabled=n===pages.length-1;choose.value=String(n);pageBtn.textContent=whole?'Diagram':'Page';desc.textContent=(d.segment?'Segment '+d.segment:'PDF page '+d.page)+' · '+(n+1)+' of '+pages.length+' diagram pages · Loading…';

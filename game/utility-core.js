@@ -74,7 +74,7 @@ function fullBounds(g,index,locate=root.PogFloorplan?.locate){
 }
 function mapHighlights(groups,targets,records,index,locate=root.PogFloorplan?.locate){
  const byCode=new Map();
- for(const g of groups){const ts=targets.filter(t=>t.g.id===g.id);if(!ts.length)continue;if(!byCode.has(g.code))byCode.set(g.code,{groups:[],rects:[],outline:[]});const entry=byCode.get(g.code);entry.groups.push(g);entry.rects.push(...ts.map(t=>t.r));if(ts.every(t=>t.exact))entry.outline.push(...fullBounds(g,index,locate));}
+ for(const g of groups){const ts=targets.filter(t=>t.g.id===g.id);if(!ts.length)continue;if(!byCode.has(g.code))byCode.set(g.code,{groups:[],rects:[],outline:[]});const entry=byCode.get(g.code);entry.groups.push(g);entry.rects.push(...ts.filter(t=>!t.wholeOnly).map(t=>t.r));entry.outline.push(...ts.filter(t=>t.wholeOnly).map(t=>t.r));if(ts.every(t=>t.exact))entry.outline.push(...fullBounds(g,index,locate));}
  return [...byCode.values()].map((e,i)=>{const states=e.groups.map(g=>status(records?.get(g.key))),rects=mergeBounds(e.rects),outline=mergeBounds(e.outline);
  const same=(a,b)=>a.length===b.length&&a.every(r=>b.some(s=>r.every((v,j)=>Math.abs(v-s[j])<=.5)));
  return {groups:e.groups,rects,outline:same(rects,outline)?[]:outline,color:states.includes('overdue')?'#ff435e':states.every(s=>s==='completed')?'#4bf49a':palette[i%palette.length]};});
@@ -84,9 +84,17 @@ function geometry(groups,index,locate=root.PogFloorplan?.locate){
  const out=[];
  for(const g of groups){
   if(layoutMatch(g,index)==='mismatch')continue;
+  const before=out.length;let uncertain=false;
   for(const s of segments(g)){
-   const d=s.pages[0],m=locate(index,d);if(!m||m.ambiguous||!m.r)continue;
+   const d=s.pages[0],m=locate(index,d);if(m?.ambiguous)uncertain=true;if(!m||m.ambiguous||!m.r)continue;
    const exact=m.precise||m.estimated;out.push({g,s,r:m.r,aisle:m.aisle||null,estimated:!!m.estimated,exact:!!exact,old:!!m.outdated});
+  }
+  // Do not hide a printed POG just because its repeated footprints lack
+  // reliable segment numbering. The user can open the full indexed revision
+  // from any labelled block, without us claiming a particular segment is here.
+  if(out.length===before&&uncertain){
+   const footprints=(index.placements||[]).filter(z=>z.code===g.code&&Array.isArray(z.r)&&z.r.length===4&&z.r.every(Number.isFinite)&&z.r[2]>z.r[0]&&z.r[3]>z.r[1]);
+   for(const z of footprints)out.push({g,s:null,r:z.r,aisle:z.aisle||null,exact:false,estimated:false,wholeOnly:true});
   }
  }
  return out;
@@ -105,7 +113,7 @@ function mergeBounds(rects){
 function groupBounds(g,targets){return mergeBounds(targets.filter(t=>t.g.id===g.id).map(t=>t.r))}
 function aisles(g,targets){return [...new Set(targets.filter(t=>t.g.id===g.id&&t.aisle).map(t=>t.aisle))].sort((a,b)=>a-b)}
 function pointTargets(targets,x,y){const found=targets.filter(t=>x>=t.r[0]&&x<=t.r[2]&&y>=t.r[1]&&y<=t.r[3]);return found.sort((a,b)=>Number(b.exact)-Number(a.exact)||(a.r[2]-a.r[0])*(a.r[3]-a.r[1])-(b.r[2]-b.r[0])*(b.r[3]-b.r[1])||['inline','planner','nextplanner'].indexOf(a.g.kind)-['inline','planner','nextplanner'].indexOf(b.g.kind))}
-function mapLabel(g,targets,index){if(layoutMatch(g,index)==='mismatch')return 'Layout size differs from floorplan';const ts=targets.filter(t=>t.g.id===g.id),a=aisles(g,targets);return ts.length?(a.length?'Aisle '+a.join(', '):'Aisle not numbered')+(ts.some(t=>t.old)?' · Last known map':''):'Not yet mapped'}
+function mapLabel(g,targets,index){if(layoutMatch(g,index)==='mismatch')return 'Layout size differs from floorplan';const ts=targets.filter(t=>t.g.id===g.id),a=aisles(g,targets);return ts.length?(a.length?'Aisle '+a.join(', '):'Aisle not numbered')+(ts.some(t=>t.old)?' · Last known map':'')+(ts.some(t=>t.wholeOnly)?' · Segment positions unverified':''):'Not yet mapped'}
 // Export exactly the source pages represented by the chosen revision / segment.
 // The full source sheet is used (not the cropped, spotlighted diagram).
 function exportPages(group,segment){

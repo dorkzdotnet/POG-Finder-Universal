@@ -195,11 +195,38 @@ function splitRanges(index,matches,total){
  next=1;
  return physical.map(z=>{const count=z.range[1]-z.range[0]+1,range=[next,next+count-1,total];next+=count;return {...z,range};});
 }
+// Corner splits can print the total and local widths instead of numbered
+// ranges (e.g. 24 ft (12 ft) on each leg). Infer the partition only when
+// both labelled footprints, their widths and their shelf-facing path agree.
+function cornerSplitRanges(index,matches,total){
+ if(!Number.isSafeInteger(total)||total<2||total>250||matches.length!==2||matches.some(z=>z.range))return matches;
+ const parts=matches.map(z=>{
+  const w=String(z.text||'').match(/\b(\d+(?:\.\d+)?)\s*(?:ft\b|feet\b|[•′'’])\s*\(\s*(\d+(?:\.\d+)?)\s*(?:ft\b|feet\b|[•′'’])\s*\)/i);
+  const r=z.r,axis=z.axis;if(!w||(axis!==0&&axis!==1)||!Array.isArray(r)||r.length!==4||!r.every(Number.isFinite)||r[2]<=r[0]||r[3]<=r[1])return null;
+  const whole=+w[1],local=+w[2];if(!(whole>local&&local>0))return null;
+  const count=total*local/whole;if(!Number.isSafeInteger(count)||count<1)return null;
+  return {z,whole,local,count,axis,order:placementOrder(index,z),length:r[axis+2]-r[axis],thick:r[3-axis]-r[1-axis]};
+ });
+ const [a,b]=parts;if(!a||!b||a.axis===b.axis||a.whole!==b.whole||Math.abs(a.local+b.local-a.whole)>.01||a.count+b.count!==total||!(a.order||b.order))return matches;
+ // Reject width lookalikes or overlapping footprints. The two labelled
+ // legs must occupy proportionate floor space and meet at a real corner.
+ const lenA=a.length/a.local,lenB=b.length/b.local,tol=Math.max(.5,Number.isFinite(index.width)?1.5*index.width/792:1.5);
+ if(Math.abs(lenA-lenB)>Math.max(lenA,lenB)*.12||intersection(a.z.r,b.z.r)>tol*tol)return matches;
+ const endpoint=(part,order,end)=>{const r=part.z.r,p=center(r);p[part.axis]=r[part.axis+((order===1)===end?2:0)];return p};
+ const near=(x,y)=>Math.hypot(x[0]-y[0],x[1]-y[1])<=Math.hypot(a.thick/2,b.thick/2)+tol;
+ const paths=[];
+ for(const [x,y] of [[a,b],[b,a]])for(const xo of [-1,1])for(const yo of [-1,1]){
+  if(x.order&&x.order!==xo||y.order&&y.order!==yo)continue;
+  if(near(endpoint(x,xo,true),endpoint(y,yo,false)))paths.push([[x,xo],[y,yo]]);
+ }
+ if(paths.length!==1)return matches;
+ let next=1;return paths[0].map(([p,order])=>{const range=[next,next+p.count-1,total];next+=p.count;return {...p.z,range,segmentOrder:order,inferredRange:true}});
+}
 function locate(index,hit){
  if(!index||!hit)return null;
  const code=String(hit.code||'').trim().toUpperCase(),m=String(hit.segment||'').match(/^(\d+)\s+of\s+(\d+)$/i),seg=m?+m[1]:null,total=m?+m[2]:null;
  let matches=index.placements.filter(z=>z.code===code);
- matches=splitRanges(index,matches,total);
+ matches=cornerSplitRanges(index,splitRanges(index,matches,total),total);
  if(!matches.length)return null;
  const ranges=matches.filter(z=>z.range&&seg>=z.range[0]&&seg<=z.range[1]&&total===z.range[2]);
  if(matches.some(z=>z.range)){if(!ranges.length)return null;matches=ranges;}
@@ -210,9 +237,10 @@ function locate(index,hit){
  const order=placementOrder(index,z);
  const bounds=(z.axis===0||z.axis===1)?segmentBounds(r[z.axis],r[z.axis+2],z.boundaries,count,part,order):null;
  if(bounds){r[z.axis]=bounds.low;r[z.axis+2]=bounds.high;estimated=bounds.estimated;precise=!estimated;}
+ if(z.inferredRange){precise=false;estimated=true;}
  const months=['january','february','march','april','may','june','july','august','september','october','november','december'],date=String(hit.month||'').match(/([A-Za-z]+)\s+(\d{4})/),mi=date?months.indexOf(date[1].toLowerCase()):-1;
  const outdated=!!(index.date&&mi>=0&&index.date.slice(0,7)<date[2]+'-'+String(mi+1).padStart(2,'0'));
  return {...z,r,precise,estimated,outdated,date:index.date};
 }
-const api={geometry,build,locate,validProfile,sideOrder,placementOrder,segmentBounds,splitRanges};if(typeof module==='object'&&module.exports)module.exports=api;else root.PogFloorplan=api;
+const api={geometry,build,locate,validProfile,sideOrder,placementOrder,segmentBounds,splitRanges,cornerSplitRanges};if(typeof module==='object'&&module.exports)module.exports=api;else root.PogFloorplan=api;
 })(typeof globalThis==='object'?globalThis:this);

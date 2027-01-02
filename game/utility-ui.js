@@ -129,7 +129,7 @@ function mount(node,a){
   host.addEventListener('pointermove',e=>{if(down&&e.pointerId===down.id&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>10){down.cancel=true;clearTimeout(hold)}});
   for(const type of ['pointercancel','lostpointercapture'])host.addEventListener(type,e=>{if(down?.id===e.pointerId){down=null;clearTimeout(hold)}});
   host.addEventListener('pointerup',e=>{if(down?.id===e.pointerId){clearTimeout(hold);if(!down.cancel&&!down.held&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<=10)pick(e,false);down=null}});
-  redrawMap=paint;status(monthly?'Glow: reset segments · Thin outline: full POG for partial resets · Red overdue · Green completed':'Tap a segment or hold to select the entire POG.');desc.textContent='Opening map…';
+  redrawMap=paint;status(monthly?'Glow: reset segments · Thin outline: full/uncertain reset footprint · Red overdue · Green completed':'Tap a segment or hold to select the entire POG.');desc.textContent='Opening map…';
   let doc;try{doc=await a.mapDoc();mapping=await PogPlacementPicker.raster(doc,1,a.index.crop,base);if(disposed||sequence!==renderId)return;canvas.width=base.width;canvas.height=base.height;restoreSelection();if(!ts.length)desc.textContent='No mapped POGs in this view.';if(resume?.camera)g.restore(resume.camera);else g.reset()}catch(e){if(sequence===renderId)desc.textContent='Unable to open floorplan. Try importing it again.'}finally{if(doc)await doc.destroy()}
  }
  async function showDiagram(group,segment,back){

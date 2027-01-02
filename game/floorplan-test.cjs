@@ -103,6 +103,18 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
   const targets=placement.targets(index,ds,core);assert.equal(targets.length,3);
   for(let i=0;i<3;i++)assert.deepEqual([targets[i].r[axis],targets[i].r[axis+2]],expected[i]);
  }
+ // CPAN's two 12-ft corner legs explicitly print the full 24-ft size,
+ // but no segment range. The shelf-facing route connects left-to-right
+ // along the top fixture and then top-to-bottom along the right fixture.
+ const horizontal={code:'CPAN',text:'CPAN - CAT LITTER PANS 24 • (12 •)',r:[100,100,160,118],axis:0,segmentOrder:1,boundaries:[100,120,140,160],range:null},vertical={code:'CPAN',text:'CPAN - CAT LITTER PANS 24 ft (12 ft)',r:[160,118,178,178],axis:1,segmentOrder:1,boundaries:[118,138,158,178],range:null};
+ const corner={...cached,placements:[vertical,horizontal]},expectedCorner=[[100,100,120,118],[120,100,140,118],[140,100,160,118],[160,118,178,138],[160,138,178,158],[160,158,178,178]];
+ for(let n=1;n<=6;n++){const m=core.locate(corner,{code:'CPAN',segment:n+' of 6'});assert.ok(m?.estimated&&!m.precise);assert.deepEqual(m.r,expectedCorner[n-1])}
+ for(const altered of [{...vertical,segmentOrder:-1},{...vertical,r:[160,200,178,260]},{...vertical,text:'CPAN - CAT LITTER PANS 24 ft'},{...vertical,text:'CPAN - CAT LITTER PANS 24 ft (8 ft)'}]){
+  assert.equal(core.locate({...corner,placements:[horizontal,altered]},{code:'CPAN',segment:'1 of 6'}).ambiguous,true,'Do not guess an incompatible split');
+ }
+ assert.equal(core.locate({...corner,placements:[{...horizontal,segmentOrder:0},{...vertical,segmentOrder:0}]},{code:'CPAN',segment:'1 of 6'}).ambiguous,true);
+ assert.deepEqual(core.locate({...corner,placements:[horizontal,{...vertical,segmentOrder:0}]},{code:'CPAN',segment:'5 of 6'}).r,expectedCorner[4]);
+ console.log('Unnumbered corner split: both legs, local notch geometry, inferred ranges, and rejection of uncertain layouts: PASS');
  // Existing v1 cache with a missing notch, not requiring any data migration.
  const oldNoTicks={...fixture,boundaries:[100,260]};const oldEstimate=core.locate({...cached,placements:[oldNoTicks]},{code:'DTPL',segment:'7 of 8'});
  assert.equal(oldEstimate.estimated,true);assert.deepEqual(oldEstimate.r,[220,200,240,210]);
@@ -177,6 +189,15 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
     // Different aisle faces remain assigned according to their printed ranges.
     for(let n=1;n<=8;n++){const m=core.locate(actual,{code:'DPSD',segment:n+' of 8'});assert.equal(m.aisle,n<=5?11:10);}
     console.log('Real release regression: DBVN aisle 15 segments 1/2/3 in physical shelf-facing order; extinguisher gap excluded; DPSD split between aisles preserved.');
+    // Regression for the exact 24-ft CPAN layout reported by Brennan.
+    const cp=actual.placements.filter(z=>z.code==='CPAN');
+    assert.equal(cp.length,2,'CPAN corner labels must both be indexed');
+    const U=require('./utility-core.js'),cpGroup=U.catalog(Array.from({length:6},(_,i)=>({kind:'inline',code:'CPAN',dbkey:'570460',pog:'CAT LITTER PANS 24FT CAN/LOZIER/SPLIT 12-12/LEFT',month:'February 2026',segment:(i+1)+' of 6',page:i+1,crop:[0,0,100,100]})));
+    const cpTargets=U.geometry(cpGroup,actual,core.locate);
+    for(const z of cp){const axis=z.axis,other=1-axis;const mid=z.r.map(x=>x);const point=[(mid[0]+mid[2])/2,(mid[1]+mid[3])/2];
+     assert.ok(U.pointTargets(cpTargets,...point).length,'CPAN must be selectable from each physical leg')}
+    console.log('Real release: CPAN selectable on both 12-ft corner fixtures; '+cpTargets.length+' targets; '+cpTargets.filter(t=>t.estimated).length+' inferred segments; '+cpTargets.filter(t=>t.wholeOnly).length+' whole-POG fallback targets.');
+    console.log('CPAN map labels and facing geometry:',JSON.stringify(cp.map(z=>({text:z.text,axis:z.axis,order:z.segmentOrder,r:z.r,boundaries:z.boundaries,range:z.range}))));
     // User's seven-segment south-side toy example (DTAC DOG TOY ACTIVE 28 ft).
     const toy=actual.placements.filter(z=>z.code==='DTAC');
     assert.equal(toy.length,1);const z=toy[0],order=core.placementOrder(actual,z);

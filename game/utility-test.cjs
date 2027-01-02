@@ -46,3 +46,17 @@ const split={storeId:'1518',date:'2026-12-27',placements:[{code:'CFRN',text:'CFR
 assert.deepEqual(U.fullBounds(g,split,F.locate),[[0,0,40,8],[50,0,110,8]]);
 assert.deepEqual(U.fullBounds(g,{...fixture,placements:[...fixture.placements,...fixture.placements]},F.locate),[]);
 console.log('Partial reset boundaries, split fixtures, invalid coverage and deduplicated PDF export scope: PASS');
+
+const corner={storeId:'1518',date:'2026-12-27',width:792,placements:[
+ {code:'CPAN',text:'CPAN - CAT LITTER PANS 24 • (12 •)',r:[100,100,160,118],axis:0,segmentOrder:1,boundaries:[100,120,140,160]},
+ {code:'CPAN',text:'CPAN - CAT LITTER PANS 24 ft (12 ft)',r:[160,118,178,178],axis:1,segmentOrder:1,boundaries:[118,138,158,178]}]};
+const cp=U.catalog([...variant('570460',24,6,'CPAN',6),...variant('570461',20,5,'CPAN',5)]);
+assert.deepEqual(U.storeCatalog(cp,corner).map(g=>g.dbkey),['570460']);
+const ct=U.geometry(cp,corner,F.locate);assert.equal(ct.length,6);assert.ok(ct.every(t=>t.exact&&t.estimated));
+assert.equal(U.pointTargets(ct,110,109)[0].s.segment,'1 of 6');assert.equal(U.pointTargets(ct,169,168)[0].s.segment,'6 of 6');
+const uncertain={...corner,placements:corner.placements.map(p=>({...p,segmentOrder:0}))};
+const fallback=U.geometry(cp,uncertain,F.locate);assert.equal(fallback.length,2);assert.ok(fallback.every(t=>t.wholeOnly&&!t.exact&&t.s===null));
+assert.equal(U.pointTargets(fallback,169,168)[0].g.dbkey,'570460');assert.match(U.mapLabel(cp[0],fallback,uncertain),/Segment positions unverified/);
+assert.deepEqual(U.mapHighlights([cp[0]],fallback,new Map(),uncertain,F.locate)[0].rects,[]);
+assert.deepEqual(U.mapHighlights([cp[0]],fallback,new Map(),uncertain,F.locate)[0].outline,corner.placements.map(p=>p.r));
+console.log('CPAN: selectable individual segments and both-leg whole-POG fallback; wrong size and unverified reset highlights excluded: PASS');

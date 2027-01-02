@@ -1,5 +1,5 @@
 let utilitySession=null;
-function utilityLocationFits(h){return PogUtility.locationFits(h,floorRecord?.index)}
+Pog.locationFilter=h=>PogUtility.locationFits(h,floorRecord?.index);
 function utilityClose(){utilitySession?.dispose();utilitySession=null}
 async function utilityCatalogUpgrade(){
  const entries=['inline','planner','nextplanner'].filter(k=>state[k]?.file&&state[k].parserRevision===2);

@@ -47,8 +47,9 @@ def upgrade_utility(html,root):
  one("fingerprint:fp,hits,pages:total", "fingerprint:fp,hits,pageCatalog,pages:total")
  one("if(!hits.length)throw new Error('No supported product rows found.", "if(!hits.length&&!pageCatalog.length)throw new Error('No supported product rows found.")
  one("old.hits?.length&&old.parserRevision", "(old.hits?.length||old.pageCatalog?.length)&&old.parserRevision")
- # Match official UPC/SKU results before display, including camera validation.
- one("return [...grouped.values()].sort((a,b)=>", "return [...grouped.values()].filter(h=>typeof utilityLocationFits!=='function'||utilityLocationFits(h)).sort((a,b)=>")
+ # Match official UPC/SKU results before alias matching and display, including camera validation.
+ one("const next=indices.flatMap(src=>(src.map.get(k)||[]).map(h=>({...h,kind:src.kind})));", "const next=indices.flatMap(src=>(src.map.get(k)||[]).map(h=>({...h,kind:src.kind}))).filter(h=>global.Pog.locationFilter?.(h)!==false);")
+ one("return [...grouped.values()].sort((a,b)=>", "return [...grouped.values()].filter(h=>global.Pog.locationFilter?.(h)!==false).sort((a,b)=>")
  html=html.replace("state[k]&&(state[k].parserRevision||0)<PARSER_REVISION))notice('Planogram index update'", "state[k]&&(state[k].parserRevision||0)<2))notice('Planogram index update'")
 
  # Include scripts before the application script that owns state.

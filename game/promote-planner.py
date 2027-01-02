@@ -31,7 +31,9 @@ def main():
   if digest!=sha or os.path.getsize(p)!=nxt['size']:raise ValueError('Approved digest or size does not match')
   subprocess.run(['pdfinfo',p],check=True,stdout=subprocess.DEVNULL)
  a2=assets()
- if a2!=a:raise RuntimeError('Release changed during validation; retry safely')
+ def snapshot(items):
+  return {k:tuple(v.get(x) for x in ('id','state','size','digest','updated_at')) for k,v in items.items() if k in ('planner.pdf','nextplanner.pdf',archive)}
+ if snapshot(a2)!=snapshot(a):raise RuntimeError('Release changed during validation; retry safely')
  if old:rename(old,archive)
  try:rename(nxt,'planner.pdf')
  except Exception:

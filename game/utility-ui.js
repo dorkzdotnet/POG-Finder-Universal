@@ -100,7 +100,7 @@ function mount(node,a){
  async function showMap(monthly=false,resume=null){
   screen('map',monthly?U.monthLabel(month)+' · Floorplan':'View floorplan');if(!a.index||!a.mapDoc){status('Download or import a floorplan first.');body.append(btn('Back',monthly?showList:()=>{dispose();a.close()}));return}
   const sequence=renderId,groupsOnMap=monthly?chosenGroups():groups,ts=allTargets.filter(t=>groupsOnMap.includes(t.g));
-  const desc=make('div','ut-note'),select=make('select'),host=make('div','ut-view'),canvas=make('canvas'),base=make('canvas');host.append(canvas);select.hidden=true;select.setAttribute('aria-label','Choose POG revision');body.append(desc,select,host);
+  const details=make('div','ut-map-details'),desc=make('div','ut-note ut-map-description'),select=make('select'),host=make('div','ut-view'),canvas=make('canvas'),base=make('canvas');host.append(canvas);select.hidden=true;select.setAttribute('aria-label','Choose POG revision');details.append(desc,select);body.append(details,host);
   const {g,tools}=viewTools(host,canvas,true),back=btn('Back',monthly?showList:()=>{dispose();a.close()}),confirm=btn('Confirm',()=>{if(!selection)return;const item=selection,returnView={camera:g.snapshot(),item,options:[...selectionOptions]};showDiagram(item.g,item.s,()=>showMap(monthly,returnView))},'ut-primary');confirm.disabled=true;body.append(tools);const actions=make('div','ut-tools');actions.append(back,confirm);body.append(actions);
   let mapping,down=null,hold=0;const footprints=monthly?groupsOnMap.flatMap(g=>U.fullBounds(g,a.index).map(r=>({g,s:null,r,exact:false,estimated:false}))):[];
   const oldCleanup=viewCleanup;viewCleanup=()=>{oldCleanup();clearTimeout(hold)};
@@ -111,7 +111,7 @@ function mount(node,a){
    else{const seen=new Set();for(const t of ts){const r=pt(t.r),key=r.join(',');if(seen.has(key))continue;seen.add(key);ctx.strokeStyle=U.palette[groupsOnMap.indexOf(t.g)%U.palette.length]+'c0';ctx.lineWidth=Math.max(2,base.width*.0014);ctx.strokeRect(r[0],r[1],r[2]-r[0],r[3]-r[1])}}
    if(selection){const col=monthly?(highlights.find(z=>z.groups.includes(selection.g))?.color||'#4bf7e1'):'#4bf7e1';const b=selection.s?[selection.r]:U.groupBounds(selection.g,ts);for(const r of b)neon(ctx,pt(r),col,base,true);if(monthly&&!selection.s)for(const f of footprints.filter(f=>f.g===selection.g))outline(ctx,pt(f.r),col,base,true)}
   };
-  function choose(item){selection=item;confirm.disabled=!item;desc.textContent=item?item.g.code+' · '+(item.s?'Segment '+item.s.segment:'Entire POG')+' · '+item.g.name+' · '+U.type(item.g.kind)+' · '+(item.g.month||'Date unknown')+' · '+U.mapLabel(item.g,ts,a.index)+(monthly&&U.coverageLabel(item.g)?' · '+U.coverageLabel(item.g):'')+(item.estimated?' · Estimated segment':''):'Tap a segment · Hold to select the entire POG';paint()}
+  function choose(item){selection=item;confirm.disabled=!item;desc.textContent=item?item.g.code+' · '+(item.s?'Segment '+item.s.segment:'Entire POG')+' · '+item.g.name+' · '+U.type(item.g.kind)+' · '+(item.g.month||'Date unknown')+' · '+U.mapLabel(item.g,ts,a.index)+(monthly&&U.coverageLabel(item.g)?' · '+U.coverageLabel(item.g):'')+(item.estimated?' · Estimated segment':''):'Tap a segment · Hold to select the entire POG';desc.scrollTop=0;paint()}
   function pick(e,whole){if(!mapping)return;const b=canvas.getBoundingClientRect();let x=(e.clientX-b.left)/b.width,y=(e.clientY-b.top)/b.height;if(flipped){x=1-x;y=1-y}x=mapping.r[0]+x*base.width/mapping.scale;y=mapping.r[1]+y*base.height/mapping.scale;
    const hits=U.pointTargets(ts,x,y),seen=new Set();if(monthly&&!hits.length)hits.push(...U.pointTargets(footprints,x,y));selectionOptions=[];for(const t of hits){const sh=whole||monthly||!t.exact?null:t.s,k=t.g.id+'|'+(sh?.segment||'whole');if(seen.has(k))continue;seen.add(k);selectionOptions.push({...t,s:sh})}
    select.replaceChildren();for(const [i,t] of selectionOptions.entries())select.append(new Option(U.selectionLabel(t.g)+' · '+(t.s?t.s.segment:'Entire POG'),String(i)));select.hidden=selectionOptions.length<2;choose(selectionOptions[0]||null)
@@ -128,16 +128,16 @@ function mount(node,a){
   host.addEventListener('pointerdown',e=>{if(down){down.cancel=true;clearTimeout(hold);return}down={id:e.pointerId,x:e.clientX,y:e.clientY,cancel:false,held:false};hold=setTimeout(()=>{if(down&&!down.cancel){down.held=true;pick({clientX:down.x,clientY:down.y},true)}},550)});
   host.addEventListener('pointermove',e=>{if(down&&e.pointerId===down.id&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>10){down.cancel=true;clearTimeout(hold)}});
   for(const type of ['pointercancel','lostpointercapture'])host.addEventListener(type,e=>{if(down?.id===e.pointerId){down=null;clearTimeout(hold)}});
-  host.addEventListener('pointerup',e=>{if(down?.id===e.pointerId){clearTimeout(hold);if(!down.cancel&&!down.held)pick(e,false);down=null}});
+  host.addEventListener('pointerup',e=>{if(down?.id===e.pointerId){clearTimeout(hold);if(!down.cancel&&!down.held&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<=10)pick(e,false);down=null}});
   redrawMap=paint;status(monthly?'Glow: reset segments · Thin outline: full POG for partial resets · Red overdue · Green completed':'Tap a segment or hold to select the entire POG.');desc.textContent='Opening map…';
   let doc;try{doc=await a.mapDoc();mapping=await PogPlacementPicker.raster(doc,1,a.index.crop,base);if(disposed||sequence!==renderId)return;canvas.width=base.width;canvas.height=base.height;restoreSelection();if(!ts.length)desc.textContent='No mapped POGs in this view.';if(resume?.camera)g.restore(resume.camera);else g.reset()}catch(e){if(sequence===renderId)desc.textContent='Unable to open floorplan. Try importing it again.'}finally{if(doc)await doc.destroy()}
  }
  async function showDiagram(group,segment,back){
   const pages=segment?segment.pages:group.pages;let i=0,whole=false,task=0,currentDoc=null;
   screen('diagram',group.code+' · '+U.type(group.kind));status(group.name+' · '+(group.month||'Date not listed')+(U.coverageLabel(group)?' · '+U.coverageLabel(group):''));
-  const desc=make('div','ut-note'),host=make('div','ut-view'),canvas=make('canvas'),base=make('canvas');host.append(canvas);
-  const product=make('div','ut-product'),productName=make('strong'),productMeta=make('small'),productChoices=make('select'),clearProduct=btn('×',()=>selectProduct(null));clearProduct.setAttribute('aria-label','Clear selected product');productChoices.setAttribute('aria-label','Choose product at this location');productChoices.hidden=true;
-  const info=make('div','ut-product-info');info.setAttribute('role','status');info.append(productName,productMeta,productChoices);product.append(info,clearProduct);product.hidden=true;body.append(desc,host,product);
+  const desc=make('div','ut-note ut-diagram-description'),host=make('div','ut-view'),canvas=make('canvas'),base=make('canvas');host.append(canvas);
+  const product=make('div','ut-product unselected'),productName=make('strong','','No item selected'),productMeta=make('small','','Tap a product to see its details.'),productChoices=make('select'),clearProduct=btn('×',()=>selectProduct(null));clearProduct.setAttribute('aria-label','Clear selected product');productChoices.setAttribute('aria-label','Choose product at this location');productChoices.hidden=true;
+  const info=make('div','ut-product-info');info.setAttribute('role','status');info.append(productName,productMeta,productChoices);product.append(info,clearProduct);clearProduct.disabled=true;clearProduct.style.visibility='hidden';body.append(desc,host,product);
   let mapping=null,items=[],picked=null,mark=null,frame=0,lastFrame=0,choices=[],ready=false;
   const P=PogPlacementPicker;
   function label(d,n){return (d.segment?'Segment '+d.segment:'PDF page '+d.page)+' · '+(n+1)+' of '+pages.length+' diagram pages'}
@@ -150,11 +150,11 @@ function mount(node,a){
   function stopMotion(){if(frame)cancelAnimationFrame(frame);frame=0}
   function animate(ms){frame=0;if(disposed||mode!=='diagram'||!mark)return;if(ms-lastFrame>=35){lastFrame=ms;draw(ms)}frame=requestAnimationFrame(animate)}
   function selectProduct(h,box=null,options=[]){
-   stopMotion();picked=h;mark=box;choices=options;product.hidden=!h;productChoices.replaceChildren();
+   stopMotion();picked=h;mark=box;choices=options;product.classList.toggle('unselected',!h);clearProduct.disabled=!h;clearProduct.style.visibility=h?'visible':'hidden';productChoices.replaceChildren();
    if(h){productName.textContent=h.name||'Indexed product';productMeta.textContent='Location '+h.location+' · SKU '+h.sku+' · UPC '+h.upc;
     if(options.length>1){for(const [j,o] of options.entries())productChoices.append(new Option(o.h.name+' · SKU '+o.h.sku,String(j)));productChoices.value=String(Math.max(0,options.findIndex(o=>o.h===h)))}
-   }
-   productChoices.hidden=options.length<2;draw();if(mark&&!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches)frame=requestAnimationFrame(animate)
+   }else{productName.textContent='No item selected';productMeta.textContent='Tap a product to see its details.'}
+   productChoices.hidden=options.length<2;info.scrollTop=0;draw();if(mark&&!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches)frame=requestAnimationFrame(animate)
   }
   productChoices.onchange=()=>{const o=choices[+productChoices.value];if(o)selectProduct(o.h,o.mark,choices)};
   function hitProduct(e){

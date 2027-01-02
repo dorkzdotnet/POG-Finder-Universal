@@ -97,13 +97,13 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
  await page.evaluate(()=>utilTest.revisions());
  // The fixture state is held inside the application script, so use its
  // exported test state and public lookup functions for exact scanner checks.
- assert.ok(await page.evaluate(()=>Pog.lookupSku(utilTest.state.inline.hits[0].sku,[utilTest.state.inline]).every(h=>h.dbkey!=='902')));
+ assert.deepEqual(await page.evaluate(()=>Pog.lookupSku(utilTest.state.inline.hits[0].sku,[utilTest.state.inline]).map(h=>h.dbkey).sort()),['900','901']);
  await page.locator('#utility-map').click();await page.getByText('Tap a segment · Hold to select the entire POG').waitFor();
  await tap((166-100)/250,(208-150)/190);await page.locator('.ut-note').filter({hasText:'UPCOMING UPDATE AVAILABLE'}).waitFor();
  await page.getByRole('button',{name:'Confirm',exact:true}).click();await page.locator('.ut-revision strong').filter({hasText:'CURRENT POG'}).waitFor();
  const revision=page.getByLabel('Switch current or upcoming POG');await revision.selectOption('inline|TEST|901|'+await page.evaluate(()=>PogUtility.monthChoices()[1]));await page.locator('.ut-revision strong').filter({hasText:'UPCOMING POG'}).waitFor();
  await page.getByText('This revision does not list the selected segment',{exact:false}).waitFor();
- await revision.selectOption('inline|TEST|900|'+await page.evaluate(()=>PogUtility.monthChoices()[0]));await page.locator('.ut-revision strong').filter({hasText:'CURRENT POG'}).waitFor();await page.getByText('Segment 1 of 3',{exact:false}).first().waitFor();
+ await revision.selectOption('inline|TEST|900|'+await page.evaluate(()=>PogUtility.monthChoices()[0]));await page.locator('.ut-revision strong').filter({hasText:'CURRENT POG'}).waitFor();await page.locator('.ut-diagram-description').filter({hasText:'Segment 1 of 3'}).waitFor();
  await page.getByRole('button',{name:'Back',exact:true}).click();await page.locator('.ut-note').filter({hasText:'TEST ·'}).waitFor();
  await tap((170-100)/250,(259-150)/190);await page.locator('.ut-note').filter({hasText:'LBIR · Entire POG'}).waitFor();await page.getByRole('button',{name:'Confirm',exact:true}).click();
  await page.getByText('No indexed item locations on this page',{exact:false}).waitFor();await page.getByRole('button',{name:'›',exact:true}).click();await page.locator('.ut-diagram-description').filter({hasText:'PDF page 2'}).waitFor();

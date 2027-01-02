@@ -13,12 +13,17 @@ const type=k=>k==='nextplanner'?'Upcoming planner':k==='planner'?'Planner':'Inli
 const palette=['#33eaff','#f79aff','#fff16d','#75a7ff','#ff9e5b','#b7f96b','#d69bff','#ff72ba','#4efcdd','#fbd069','#8edbff','#dfb6ff'];
 function catalog(rows){
  const groups=new Map(),seen=new Set();
- for(const h of rows||[]){
+ const sorted=[...(rows||[])].sort((a,b)=>Number(!!a.pageOnly)-Number(!!b.pageOnly));
+ for(const h of sorted){
   if(!['inline','planner','nextplanner'].includes(h.kind)||!h.code||!h.dbkey||!h.crop||!Number.isInteger(h.page)||h.page<1)continue;
   const box=rect(h.crop);if(box.some(v=>!Number.isFinite(v))||box[2]<=box[0]||box[3]<=box[1])continue;
   const date=monthKey(h.month),id=[h.kind,h.code,h.dbkey,date||h.month||''].join('|');
   if(!groups.has(id))groups.set(id,{id,kind:h.kind,code:h.code,dbkey:String(h.dbkey),name:h.pog||h.name||h.code,date,month:h.month||'',key:h.kind==='inline'&&date&&/^[A-Z0-9]{4}$/.test(h.code)&&/^\d{1,20}$/.test(h.dbkey)?h.code+':'+h.dbkey+':'+date:null,pages:[]});
-  const g=groups.get(id),d={kind:h.kind,code:h.code,dbkey:String(h.dbkey),segment:h.segment||'',page:h.page,month:h.month||'',crop:box};
+  const g=groups.get(id);
+  // Product crops take priority; header-only pages fill missing numbered
+  // segments or provide every sheet of a POG with no indexed products.
+  if(h.pageOnly&&g.pages.some(p=>!p.pageOnly&&(p.page===h.page||!h.segment||p.segment===h.segment)))continue;
+  const d={kind:h.kind,code:h.code,dbkey:String(h.dbkey),pog:g.name,segment:h.segment||'',page:h.page,month:h.month||'',crop:box,...(h.pageOnly?{pageOnly:true}:{})};
   const k=[id,d.segment,d.page,box.join(',')].join('|');if(!seen.has(k)){seen.add(k);g.pages.push(d)}
  }
  return [...groups.values()].map(g=>({...g,pages:g.pages.sort((a,b)=>segNum(a.segment)-segNum(b.segment)||a.page-b.page)})).sort((a,b)=>a.code.localeCompare(b.code)||a.date.localeCompare(b.date)||a.dbkey.localeCompare(b.dbkey));
@@ -40,7 +45,7 @@ function mapWidths(index,code){
  return [...new Set(widths)];
 }
 function layoutMatch(g,index){
- const width=planWidth(g.name),widths=mapWidths(index,g.code);
+ const width=planWidth(g.pog||g.name),widths=mapWidths(index,g.code);
  return width!==null&&widths.length?(widths.some(v=>Math.abs(v-width)<=.1000001)?'match':'mismatch'):'unknown';
 }
 function storeCatalog(groups,index){
@@ -49,6 +54,20 @@ function storeCatalog(groups,index){
  // A lone different-size future POG might be an upcoming fixture resize:
  // retain it in the list but don't paint an invented segment on today's map.
  return groups.filter(g=>layoutMatch(g,index)!=='mismatch'||!byCode.has([g.kind,g.code,g.date||g.month].join('|')));
+}
+function locationFits(hit,index){return layoutMatch(hit,index)!=='mismatch'}
+function upcoming(g,now=new Date()){return g.kind==='nextplanner'||!!g.date&&g.date>monthChoices(now)[0]}
+function revisionFamily(g){return g.kind==='inline'?'inline':'planner'}
+function revisionOptions(g,groups,index,now=new Date()){
+ const w=planWidth(g.name),pool=groups.filter(x=>x.code===g.code&&revisionFamily(x)===revisionFamily(g)&&locationFits(x,index)&&
+  (x.id===g.id||w===null||planWidth(x.name)===null||Math.abs(planWidth(x.name)-w)<=.1000001));
+ const current=pool.filter(x=>!upcoming(x,now)).sort((a,b)=>b.date.localeCompare(a.date)||a.dbkey.localeCompare(b.dbkey));
+ const future=pool.filter(x=>upcoming(x,now)).sort((a,b)=>a.date.localeCompare(b.date)||a.dbkey.localeCompare(b.dbkey));
+ return {current,future};
+}
+function revisionSegment(group,segment){
+ if(!segment)return null;
+ return segments(group).find(s=>s.segment===segment.segment)||null;
 }
 function selectionLabel(g){return g.code+' · '+g.name+' · '+type(g.kind)+' · '+(g.month||'Date unknown')+' · DBKey '+g.dbkey}
 function segments(g){const map=new Map();for(const d of g.pages){const key=d.segment||'Page '+d.page;if(!map.has(key))map.set(key,{segment:d.segment||key,pages:[]});map.get(key).pages.push(d)}return [...map.values()]}
@@ -93,8 +112,8 @@ function geometry(groups,index,locate=root.PogFloorplan?.locate){
   // Do not hide a printed POG just because its repeated footprints lack
   // reliable segment numbering. The user can open the full indexed revision
   // from any labelled block, without us claiming a particular segment is here.
-  if(out.length===before&&uncertain){
-   const footprints=(index.placements||[]).filter(z=>z.code===g.code&&Array.isArray(z.r)&&z.r.length===4&&z.r.every(Number.isFinite)&&z.r[2]>z.r[0]&&z.r[3]>z.r[1]);
+  if(out.length===before&&(uncertain||g.pages.some(p=>p.pageOnly))){
+   const footprints=(F?.matchingPlacements(index,{...g,pog:g.name})||[]).filter(z=>Array.isArray(z.r)&&z.r.length===4&&z.r.every(Number.isFinite)&&z.r[2]>z.r[0]&&z.r[3]>z.r[1]);
    for(const z of footprints)out.push({g,s:null,r:z.r,aisle:z.aisle||null,exact:false,estimated:false,wholeOnly:true});
   }
  }
@@ -113,7 +132,7 @@ function mergeBounds(rects){
 }
 function groupBounds(g,targets){return mergeBounds(targets.filter(t=>t.g.id===g.id).map(t=>t.r))}
 function aisles(g,targets){return [...new Set(targets.filter(t=>t.g.id===g.id&&t.aisle).map(t=>t.aisle))].sort((a,b)=>a-b)}
-function pointTargets(targets,x,y){const found=targets.filter(t=>x>=t.r[0]&&x<=t.r[2]&&y>=t.r[1]&&y<=t.r[3]);return found.sort((a,b)=>Number(b.exact)-Number(a.exact)||(a.r[2]-a.r[0])*(a.r[3]-a.r[1])-(b.r[2]-b.r[0])*(b.r[3]-b.r[1])||['inline','planner','nextplanner'].indexOf(a.g.kind)-['inline','planner','nextplanner'].indexOf(b.g.kind))}
+function pointTargets(targets,x,y){const found=targets.filter(t=>x>=t.r[0]&&x<=t.r[2]&&y>=t.r[1]&&y<=t.r[3]);return found.sort((a,b)=>Number(upcoming(a.g))-Number(upcoming(b.g))||Number(b.exact)-Number(a.exact)||(a.r[2]-a.r[0])*(a.r[3]-a.r[1])-(b.r[2]-b.r[0])*(b.r[3]-b.r[1])||['inline','planner','nextplanner'].indexOf(a.g.kind)-['inline','planner','nextplanner'].indexOf(b.g.kind)||b.g.date.localeCompare(a.g.date))}
 function mapLabel(g,targets,index){if(layoutMatch(g,index)==='mismatch')return 'Layout size differs from floorplan';const ts=targets.filter(t=>t.g.id===g.id),a=aisles(g,targets);return ts.length?(a.length?'Aisle '+a.join(', '):'Aisle not numbered')+(ts.some(t=>t.old)?' · Last known map':'')+(ts.some(t=>t.wholeOnly)?' · Segment positions unverified':''):'Not yet mapped'}
 // Export exactly the source pages represented by the chosen revision / segment.
 // The full source sheet is used (not the cropped, spotlighted diagram).
@@ -196,6 +215,6 @@ async function quotePrice(sku,signal,{priceUrl,exactPrice,freshPriceResponse}){
   return exactPrice(JSON.parse(text),sku);
  }catch(e){return null}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
 }
-const exports={quotePrice,monthKey,monthLabel,monthChoices,localDay,type,palette,catalog,planWidth,mapWidths,layoutMatch,storeCatalog,selectionLabel,mapHighlights,coverage,coverageLabel,fullBounds,exportPages,exportFilename,imagePdf,renderPdf,segments,monthly,status,statusText,color,geometry,mergeBounds,groupBounds,aisles,pointTargets,mapLabel,defaultRow,list,save,rect};
+const exports={quotePrice,monthKey,monthLabel,monthChoices,localDay,type,palette,catalog,planWidth,mapWidths,layoutMatch,storeCatalog,locationFits,upcoming,revisionOptions,revisionSegment,selectionLabel,mapHighlights,coverage,coverageLabel,fullBounds,exportPages,exportFilename,imagePdf,renderPdf,segments,monthly,status,statusText,color,geometry,mergeBounds,groupBounds,aisles,pointTargets,mapLabel,defaultRow,list,save,rect};
 if(typeof module==='object'&&module.exports)module.exports=exports;else root.PogUtility=exports;
 })(globalThis);

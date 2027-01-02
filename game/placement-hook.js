@@ -8,7 +8,7 @@ function placementEnabled(){return floorRecord?.index?.storeId===PL.STORE}
 function placementLookup(raw,format='',skuMode=false,maxAge=PL_BACKGROUND_INTERVAL){
  if(!navigator.onLine||!placementTime||Date.now()-placementTime>=maxAge||!placementRows.length||!placementEnabled())return [];
  const found=skuMode?placementRows.some(p=>p.sku===String(raw).trim()):PL.matching(placementRows,raw,format,Pog).length;
- return found?PL.supplemental(placementRows,raw,format,placementAllRows(),Pog,skuMode):[];
+ return found?PL.supplemental(placementRows,raw,format,placementAllRows(),Pog,skuMode).filter(h=>PogUtility.locationFits(h,floorRecord?.index)):[];
 }
 function placementRefresh(force=false){
  if(placementSync)return placementSync;

@@ -36,3 +36,9 @@
 .ut .ut-price-row .ut-price,.ut .ut-website{display:flex;align-items:center;justify-content:center;flex:1;max-width:none;min-width:0;min-height:34px;height:34px;font-size:12px;line-height:1.1;font-weight:700;padding:4px 5px;text-align:center;border:1px solid #486676;border-radius:7px;background:#142637;color:#8aefda;text-decoration:none}
 .ut .ut-price-row .ut-website{color:#b6deff}
 .ut-expanded .ut-product{flex-basis:112px}
+
+.ut-revision{flex:none;display:flex;flex-direction:column;gap:3px;border:1px solid #52617d;background:#172139;border-radius:8px;padding:5px 8px}
+.ut-revision strong{font-size:12px;color:#70ead8}.ut-revision .ut-upcoming{color:#ffd16c}
+.ut .ut-revision select{width:100%;min-height:32px;height:32px;font-size:12px;padding:3px 6px}
+.ut-expanded .ut-revision strong{font-size:11px}
+.ut-expanded .ut-revision small{display:none}

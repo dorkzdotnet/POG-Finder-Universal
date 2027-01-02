@@ -111,7 +111,7 @@ function mount(node,a){
    else{const seen=new Set();for(const t of ts){const r=pt(t.r),key=r.join(',');if(seen.has(key))continue;seen.add(key);ctx.strokeStyle=U.palette[groupsOnMap.indexOf(t.g)%U.palette.length]+'c0';ctx.lineWidth=Math.max(2,base.width*.0014);ctx.strokeRect(r[0],r[1],r[2]-r[0],r[3]-r[1])}}
    if(selection){const col=monthly?(highlights.find(z=>z.groups.includes(selection.g))?.color||'#4bf7e1'):'#4bf7e1';const b=selection.s?[selection.r]:U.groupBounds(selection.g,ts);for(const r of b)neon(ctx,pt(r),col,base,true);if(monthly&&!selection.s)for(const f of footprints.filter(f=>f.g===selection.g))outline(ctx,pt(f.r),col,base,true)}
   };
-  function choose(item){selection=item;confirm.disabled=!item;desc.textContent=item?item.g.code+' · '+(item.s?'Segment '+item.s.segment:'Entire POG')+' · '+item.g.name+' · '+U.type(item.g.kind)+' · '+(item.g.month||'Date unknown')+' · '+U.mapLabel(item.g,ts,a.index)+(monthly&&U.coverageLabel(item.g)?' · '+U.coverageLabel(item.g):'')+(item.estimated?' · Estimated segment':''):'Tap a segment · Hold to select the entire POG';desc.scrollTop=0;paint()}
+  function choose(item){selection=item;confirm.disabled=!item;desc.textContent=item?item.g.code+' · '+(item.s?'Segment '+item.s.segment:'Entire POG')+(U.upcoming(item.g)?' · UPCOMING':U.revisionOptions(item.g,groups,a.index).future.length?' · UPCOMING UPDATE AVAILABLE':'')+' · '+item.g.name+' · '+U.type(item.g.kind)+' · '+(item.g.month||'Date unknown')+' · '+U.mapLabel(item.g,ts,a.index)+(monthly&&U.coverageLabel(item.g)?' · '+U.coverageLabel(item.g):'')+(item.estimated?' · Estimated segment':''):'Tap a segment · Hold to select the entire POG';desc.scrollTop=0;paint()}
   function pick(e,whole){if(!mapping)return;const b=canvas.getBoundingClientRect();let x=(e.clientX-b.left)/b.width,y=(e.clientY-b.top)/b.height;if(flipped){x=1-x;y=1-y}x=mapping.r[0]+x*base.width/mapping.scale;y=mapping.r[1]+y*base.height/mapping.scale;
    const hits=U.pointTargets(ts,x,y),seen=new Set();if(monthly&&!hits.length)hits.push(...U.pointTargets(footprints,x,y));selectionOptions=[];for(const t of hits){const sh=whole||monthly||!t.exact?null:t.s,k=t.g.id+'|'+(sh?.segment||'whole');if(seen.has(k))continue;seen.add(k);selectionOptions.push({...t,s:sh})}
    select.replaceChildren();for(const [i,t] of selectionOptions.entries())select.append(new Option(U.selectionLabel(t.g)+' · '+(t.s?t.s.segment:'Entire POG'),String(i)));select.hidden=selectionOptions.length<2;choose(selectionOptions[0]||null)
@@ -132,9 +132,27 @@ function mount(node,a){
   redrawMap=paint;status(monthly?'Glow: reset segments · Thin outline: full/uncertain reset footprint · Red overdue · Green completed':'Tap a segment or hold to select the entire POG.');desc.textContent='Opening map…';
   let doc;try{doc=await a.mapDoc();mapping=await PogPlacementPicker.raster(doc,1,a.index.crop,base);if(disposed||sequence!==renderId)return;canvas.width=base.width;canvas.height=base.height;restoreSelection();if(!ts.length)desc.textContent='No mapped POGs in this view.';if(resume?.camera)g.restore(resume.camera);else g.reset()}catch(e){if(sequence===renderId)desc.textContent='Unable to open floorplan. Try importing it again.'}finally{if(doc)await doc.destroy()}
  }
- async function showDiagram(group,segment,back){
+ async function showDiagram(group,segment,back,context=null){
+  context=context||{segment,options:U.revisionOptions(group,groups,a.index)};
   const pages=segment?segment.pages:group.pages;let i=0,whole=false,task=0,currentDoc=null;
-  screen('diagram',group.code+' · '+U.type(group.kind));status(group.name+' · '+(group.month||'Date not listed')+(U.coverageLabel(group)?' · '+U.coverageLabel(group):''));
+  screen('diagram',group.code+' · '+U.type(group.kind)+(U.upcoming(group)?' · UPCOMING':''));status(group.name+' · '+(group.month||'Date not listed')+(U.coverageLabel(group)?' · '+U.coverageLabel(group):''));
+  const {current,future}=context.options;
+  if(future.length){
+   const revision=make('div','ut-revision');
+   const badge=make('strong',U.upcoming(group)?'ut-upcoming':'',''+(U.upcoming(group)?'UPCOMING POG':'CURRENT POG')+' · '+(group.month||'Date unknown'));
+   const switcher=make('select');switcher.setAttribute('aria-label','Switch current or upcoming POG');
+   for(const [label,entries] of [['Current',current],['Upcoming',future]]){
+    if(!entries.length)continue;const optgroup=make('optgroup');optgroup.label=label;
+    for(const r of entries)optgroup.append(new Option(label+' · '+(r.month||U.type(r.kind))+' · '+r.dbkey,r.id));
+    switcher.append(optgroup);
+   }
+   switcher.value=group.id;
+   switcher.onchange=()=>{const next=[...current,...future].find(r=>r.id===switcher.value);if(next&&next.id!==group.id)showDiagram(next,U.revisionSegment(next,context.segment),back,context)};
+   revision.append(badge,switcher);
+   if(!current.length)revision.append(make('small','','Current revision is not in the loaded PDFs.'));
+   if(context.segment&&!segment)revision.append(make('small','','This revision does not list the selected segment; showing its available POG pages.'));
+   body.append(revision);
+  }
   const desc=make('div','ut-note ut-diagram-description'),host=make('div','ut-view'),canvas=make('canvas'),base=make('canvas');host.append(canvas);
   const product=make('div','ut-product unselected'),productName=make('strong','','No item selected'),productMeta=make('small','','Tap a product to see its details.'),productChoices=make('select'),clearProduct=btn('×',()=>selectProduct(null));clearProduct.setAttribute('aria-label','Clear selected product');productChoices.setAttribute('aria-label','Choose product at this location');productChoices.hidden=true;
   const info=make('div','ut-product-info');info.setAttribute('role','status');info.append(productName,productMeta,productChoices);
@@ -156,7 +174,7 @@ function mount(node,a){
    else{price.textContent='Price unavailable';price.title='Tap to retry online price'}
   }
   const P=PogPlacementPicker;
-  function label(d,n){return (d.segment?'Segment '+d.segment:'PDF page '+d.page)+' · '+(n+1)+' of '+pages.length+' diagram pages'}
+  function label(d,n){return (d.segment?'Segment '+d.segment:'PDF page '+d.page)+' · '+(n+1)+' of '+pages.length+(d.pageOnly?' POG pages':' diagram pages')}
   function draw(ms=performance.now()){
    if(!mapping||disposed)return;const ctx=canvas.getContext('2d',{alpha:false});ctx.drawImage(base,0,0);
    if(mark){ctx.fillStyle='rgba(8,11,22,.23)';ctx.fillRect(0,0,canvas.width,canvas.height);

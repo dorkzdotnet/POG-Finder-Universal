@@ -85,5 +85,30 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
   await page.getByLabel('Close utility').click();
  }
  console.log('CPAN corner legs open the correct segment or entire POG on actual touch: PASS');
+ // Verify the real shared viewer with a barcode-free fixture and a dated revision.
+ await page.evaluate(()=>{
+  const {state}=utilTest,row=state.inline.hits[0],today=new Date(),future=new Date(today.getFullYear(),today.getMonth()+1,1).toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  const current={...row,code:'TEST',dbkey:'900',pog:'FURNITURE 12FT',segment:'1 of 3',page:1};
+  const upcoming={...current,dbkey:'901',month:future,segment:'2 of 3',page:4};
+  const wrong={...current,dbkey:'902',pog:'FURNITURE 16FT'};
+  state.inline.hits=[current,upcoming,wrong];state.inline.map=Pog.makeMap(state.inline.hits);
+  state.inline.pageCatalog=[{code:'LBIR',dbkey:'999',pog:'LIVE BIRD 8FT',month:row.month,segment:'',page:1,crop:{x0:0,y0:0,x1:792,y1:612},pageOnly:true},{code:'LBIR',dbkey:'999',pog:'LIVE BIRD 8FT',month:row.month,segment:'',page:2,crop:{x0:0,y0:0,x1:792,y1:612},pageOnly:true}];
+  floorRecord.index.placements=[{code:'TEST',text:'TEST 12 ft',r:[150,200,250.5,216],axis:0,segmentOrder:1,boundaries:[150,183.5,217,250.5]},{code:'LBIR',text:'LBIR 8 ft',r:[150,250,220,268],axis:0,segmentOrder:1}];
+ });
+ // The fixture state is held inside the application script, so use its
+ // exported test state and public lookup functions for exact scanner checks.
+ assert.ok(await page.evaluate(()=>Pog.lookupSku(utilTest.state.inline.hits[0].sku,[utilTest.state.inline]).every(h=>h.dbkey!=='902')));
+ await page.locator('#utility-map').click();await page.getByText('Tap a segment · Hold to select the entire POG').waitFor();
+ await tap((166-100)/250,(208-150)/190);await page.locator('.ut-note').filter({hasText:'UPCOMING UPDATE AVAILABLE'}).waitFor();
+ await page.getByRole('button',{name:'Confirm',exact:true}).click();await page.locator('.ut-revision strong').filter({hasText:'CURRENT POG'}).waitFor();
+ const revision=page.getByLabel('Switch current or upcoming POG');await revision.selectOption('inline|TEST|901|'+await page.evaluate(()=>PogUtility.monthChoices()[1]));await page.locator('.ut-revision strong').filter({hasText:'UPCOMING POG'}).waitFor();
+ await page.getByText('This revision does not list the selected segment',{exact:false}).waitFor();
+ await revision.selectOption('inline|TEST|900|'+await page.evaluate(()=>PogUtility.monthChoices()[0]));await page.locator('.ut-revision strong').filter({hasText:'CURRENT POG'}).waitFor();await page.getByText('Segment 1 of 3',{exact:false}).first().waitFor();
+ await page.getByRole('button',{name:'Back',exact:true}).click();await page.locator('.ut-note').filter({hasText:'TEST ·'}).waitFor();
+ await tap((170-100)/250,(259-150)/190);await page.locator('.ut-note').filter({hasText:'LBIR · Entire POG'}).waitFor();await page.getByRole('button',{name:'Confirm',exact:true}).click();
+ await page.getByText('No indexed item locations on this page',{exact:false}).waitFor();await page.getByRole('button',{name:'›',exact:true}).click();await page.locator('.ut-diagram-description').filter({hasText:'PDF page 2'}).waitFor();
+ await verifyExport('POG',2);await page.getByLabel('Close utility').click();
+ console.log('Barcode-free POG pages, wrong-size scanner exclusion and current/upcoming date switch with partial-reset fallback: PASS');
+
  assert.deepEqual(errors,[]);console.log('Utility UI: shared schedule, due warning, overdue, completion, local PDF viewer, map selection, upcoming SKU and Home passed.');
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});

@@ -33,10 +33,28 @@ def upgrade_utility(html,root):
  one("s&&['inline','planner'].includes(s.kind)","s&&['inline','planner','nextplanner'].includes(s.kind)")
  one("const sources=['inline','planner'].filter", "const sources=['inline','planner','nextplanner'].filter")
  one("async clear(){const errors=[];", "async removeKind(kind){if(kind!=='nextplanner')throw Error('Invalid removal');const metas=await this.readMeta(kind);if(this.db)await this.db.run('sources','delete',kind);if(this.dir){const names=[];for await(const name of this.dir.keys())if(name.startsWith('nextplanner-')||name.startsWith('nextplanner.'))names.push(name);for(const name of names)await this.dir.removeEntry(name)}for(const m of metas)await this.removeRef(m.fileRef);delete this.records[kind]}\n async clear(){const errors=[];")
+ # Page metadata is collected independently of UPC rows. Preserve the existing
+ # index format and add an optional page catalogue to each saved PDF.
+ one("function pageParse(words,page,width,height,priorOverview=null){", "function pageParse(words,page,width,height,priorOverview=null,headerOnly=false){")
+ one("if(upper.includes('ITEM SUMMARY')||!inline&&!planner||!dbkey||!code)return {hits,rejected,overview,month};", """const pageSegment=text.match(/\\bSegment:\\s*(\\d+)\\s*of\\s*(\\d+)/i);
+ const descriptor=dbkey&&code?{code,dbkey,pog,month,page,segment:pageSegment?pageSegment[1]+' of '+pageSegment[2]:upper.includes('PAGE: 1 OF 1')?'1 of 1':'',crop:box(0,0,width,height),pageOnly:true}:null;
+ if(headerOnly||upper.includes('ITEM SUMMARY')||!inline&&!planner||!dbkey||!code)return {hits,rejected,overview,month,descriptor};""")
+ one("return {hits,rejected,overview,month};", "return {hits,rejected,overview,month,descriptor};")
+ one("const PARSER_REVISION=2;", "const PARSER_REVISION=3;")
+ one("hits:r.hits,pages:r.pages", "hits:r.hits,pageCatalog:r.pageCatalog||[],pages:r.pages")
+ one("const total=doc.numPages,hits=[];", "const total=doc.numPages,hits=[],pageCatalog=[];")
+ one("overview=parsed.overview;hits.push(...parsed.hits);", "overview=parsed.overview;if(parsed.descriptor)pageCatalog.push(parsed.descriptor);hits.push(...parsed.hits);")
+ one("fingerprint:fp,hits,pages:total", "fingerprint:fp,hits,pageCatalog,pages:total")
+ one("if(!hits.length)throw new Error('No supported product rows found.", "if(!hits.length&&!pageCatalog.length)throw new Error('No supported product rows found.")
+ one("old.hits?.length&&old.parserRevision", "(old.hits?.length||old.pageCatalog?.length)&&old.parserRevision")
+ # Match official UPC/SKU results before display, including camera validation.
+ one("return [...grouped.values()].sort((a,b)=>", "return [...grouped.values()].filter(h=>typeof utilityLocationFits!=='function'||utilityLocationFits(h)).sort((a,b)=>")
+ html=html.replace("state[k]&&(state[k].parserRevision||0)<PARSER_REVISION))notice('Planogram index update'", "state[k]&&(state[k].parserRevision||0)<2))notice('Planogram index update'")
+
  # Include scripts before the application script that owns state.
  marker="const state={inline:null,planner:null,nextplanner:null,"
  i=html.rfind('<script',0,html.index(marker))
  html=html[:i]+'<script>\n'+scripts+'\n</script>\n'+html[i:]
  one("show('app');show('boot',false);applyPrefs();restore();requestPortraitLock();requestAnimationFrame(animation);",(root/'utility-hook.js').read_text()+"\nshow('app');show('boot',false);applyPrefs();restore();requestPortraitLock();requestAnimationFrame(animation);")
- html=html.replace('Universal Edition v1.44','Universal Edition v2.0.8').replace('Universal v1.44','Universal v2.0.8')
+ html=html.replace('Universal Edition v1.44','Universal Edition v2.0.9').replace('Universal v1.44','Universal v2.0.9')
  return html

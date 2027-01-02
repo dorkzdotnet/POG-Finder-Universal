@@ -250,10 +250,18 @@ function straightSplitRanges(index,matches,total){
 function malformedRanges(matches,total){
  return matches.some(z=>Array.isArray(z.range)&&z.range[2]===total&&(!z.range.every(Number.isSafeInteger)||z.range.length!==3||z.range[0]<1||z.range[1]<z.range[0]||z.range[1]>total));
 }
+function matchingPlacements(index,hit){
+ const all=(index?.placements||[]).filter(z=>z.code===String(hit?.code||'').trim().toUpperCase());
+ const m=String(hit?.pog||hit?.name||'').match(/\b(\d+(?:\.\d+)?)\s*(?:ft|feet)\b/i);
+ if(!m||!all.length)return all;
+ const widths=all.map(z=>printedWidth(String(z.text||'').split(/\bSegs?:/i)[0]));
+ if(widths.some(w=>w==null))return all;
+ return all.filter((z,i)=>Math.abs(widths[i]-Number(m[1]))<=.1000001);
+}
 function locate(index,hit){
  if(!index||!hit)return null;
  const code=String(hit.code||'').trim().toUpperCase(),m=String(hit.segment||'').match(/^(\d+)\s+of\s+(\d+)$/i),seg=m?+m[1]:null,total=m?+m[2]:null;
- let matches=index.placements.filter(z=>z.code===code);
+ let matches=matchingPlacements(index,hit);
  if(malformedRanges(matches,total))return {ambiguous:true};
  matches=straightSplitRanges(index,cornerSplitRanges(index,splitRanges(index,matches,total),total),total);
  if(!matches.length)return null;
@@ -271,5 +279,5 @@ function locate(index,hit){
  const outdated=!!(index.date&&mi>=0&&index.date.slice(0,7)<date[2]+'-'+String(mi+1).padStart(2,'0'));
  return {...z,r,precise,estimated,outdated,date:index.date};
 }
-const api={geometry,build,locate,validProfile,sideOrder,placementOrder,segmentBounds,splitRanges,cornerSplitRanges,printedWidth,straightSplitRanges,malformedRanges};if(typeof module==='object'&&module.exports)module.exports=api;else root.PogFloorplan=api;
+const api={geometry,build,locate,validProfile,sideOrder,placementOrder,segmentBounds,splitRanges,cornerSplitRanges,printedWidth,matchingPlacements,straightSplitRanges,malformedRanges};if(typeof module==='object'&&module.exports)module.exports=api;else root.PogFloorplan=api;
 })(typeof globalThis==='object'?globalThis:this);

@@ -2,7 +2,7 @@
    map geometry. Report only POG-level metadata, never product rows or UPCs. */
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),vm=require('node:vm'),{pathToFileURL}=require('node:url');
 const core=require('./floorplan-core.js'),U=require('./utility-core.js');
-const requested=['DPFF','DFHH','DNNF','DPDF','CPAN','LBIR','LPLA','LBUG','LREP','ZDSC','CFRN'];
+const requested=['DPFF','DFHH','DNNF','DPDF','CPAN','LBIR','LPLA','LBUG','LREP','ZDSC','CFRN','DTBX'];
 (async()=>{
  const [mapPath,profilePath,inlinePath,plannerPath,nextPath]=process.argv.slice(2),html=fs.readFileSync(process.env.POG_AUDIT_HTML||path.join(__dirname,'../index.html'),'utf8'),tmp=fs.mkdtempSync(path.join(os.tmpdir(),'pog-audit-'));
  let doc;try{
@@ -54,7 +54,7 @@ const requested=['DPFF','DFHH','DNNF','DPDF','CPAN','LBIR','LPLA','LBUG','LREP',
   // Only assert the specific documented layout on the exact store map; a
   // future reset may legitimately change its size, revision or segment count.
   if(process.env.POG_VERIFY_COVERAGE==='1'&&index.storeId==='1518'&&index.date==='2026-12-27'){
-   const assert=require('node:assert/strict'),expected=[['DPFF','572352',2,false],['DFHH','567005',4,false],['DNNF','561095',2,false],['DPDF','564835',2,true],['CPAN','570460',6,false]];
+   const assert=require('node:assert/strict'),expected=[['DPFF','572352',2,false],['DFHH','567005',4,false],['DNNF','561095',2,false],['DPDF','564835',2,true],['CPAN','570460',6,false],['DTBX','578366',1,false]];
    for(const [code,dbkey,count,wholeOnly] of expected){
     const g=groups.find(g=>g.kind==='inline'&&g.code===code&&g.dbkey===dbkey);if(!g)continue;
     const selected=targets.filter(t=>t.g.id===g.id);assert.equal(selected.length,count,code+' must be selectable from actual released PDF rows');

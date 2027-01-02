@@ -58,12 +58,54 @@ function storeCatalog(groups,index){
 function locationFits(hit,index){return layoutMatch(hit,index)!=='mismatch'}
 function upcoming(g,now=new Date()){return g.kind==='nextplanner'||!!g.date&&g.date>monthChoices(now)[0]}
 function revisionFamily(g){return g.kind==='inline'?'inline':'planner'}
-function revisionOptions(g,groups,index,now=new Date()){
- const w=planWidth(g.name),pool=groups.filter(x=>x.code===g.code&&revisionFamily(x)===revisionFamily(g)&&locationFits(x,index)&&
-  (x.id===g.id||w===null||planWidth(x.name)===null||Math.abs(planWidth(x.name)-w)<=.1000001));
- const current=pool.filter(x=>!upcoming(x,now)).sort((a,b)=>b.date.localeCompare(a.date)||a.dbkey.localeCompare(b.dbkey));
- const future=pool.filter(x=>upcoming(x,now)).sort((a,b)=>a.date.localeCompare(b.date)||a.dbkey.localeCompare(b.dbkey));
- return {current,future};
+function revisionKey(g){
+ const date=g.date||monthKey(g.month||g.pogMonth);
+ return g.kind==='inline'&&date&&/^[A-Z0-9]{4}$/.test(g.code)&&/^\d{1,20}$/.test(g.dbkey)?g.code+':'+g.dbkey+':'+date:null;
+}
+function sameLayout(a,b,index){
+ if(a.code!==b.code||revisionFamily(a)!==revisionFamily(b)||!locationFits(b,index))return false;
+ const x=planWidth(a.pog||a.name),y=planWidth(b.pog||b.name);
+ return x===null||y===null||Math.abs(x-y)<=.1000001;
+}
+function revisionDate(g){return g.date||monthKey(g.month||g.pogMonth)}
+function affects(g,segment){
+ const c=coverage(g);if(!c?.partial)return true;
+ const m=String(segment||'').match(/^(\d+) of (\d+)$/i);
+ return !m?!segment:+m[2]===c.total&&c.numbers.includes(+m[1]);
+}
+function revisionPriority(g,groups,index,completed=new Set(),segment='',now=new Date()){
+ if(g.kind==='nextplanner')return 2;
+ if(g.kind!=='inline')return 0;
+ const date=revisionDate(g);if(!date)return 1;
+ const pool=groups.filter(x=>sameLayout(g,x,index)&&revisionDate(x));
+ if(!pool.length)return upcoming({...g,date},now)?2:0;
+ const base=pool.map(revisionDate).sort()[0];
+ const effective=pool.filter(x=>completed.has(revisionKey(x))&&affects(x,segment)).sort((a,b)=>revisionDate(b).localeCompare(revisionDate(a)));
+ const active=effective.length?revisionDate(effective[0]):base;
+ if(date<active)return 3;
+ if(date>active)return 2;
+ if(effective.length&&date===active&&!completed.has(revisionKey(g)))return 2;
+ if(!effective.length&&date>monthChoices(now)[0])return 2;
+ return 0;
+}
+function revisionOptions(g,groups,index,now=new Date(),completed=new Set(),segment=''){
+ const pool=groups.filter(x=>sameLayout(g,x,index));
+ const current=pool.filter(x=>revisionPriority(x,groups,index,completed,segment,now)===0).sort((a,b)=>revisionDate(a).localeCompare(revisionDate(b))||a.dbkey.localeCompare(b.dbkey));
+ const future=pool.filter(x=>revisionPriority(x,groups,index,completed,segment,now)===2).sort((a,b)=>revisionDate(a).localeCompare(revisionDate(b))||a.dbkey.localeCompare(b.dbkey));
+ const prior=pool.filter(x=>!current.includes(x)&&!future.includes(x)).sort((a,b)=>revisionDate(b).localeCompare(revisionDate(a))||a.dbkey.localeCompare(b.dbkey));
+ return {current,future,prior};
+}
+function prioritizeLocations(hits,groups,index,completed=new Set(),now=new Date()){
+ const byId=new Map(groups.map(g=>[g.id,g]));
+ const priority=h=>{
+  const date=revisionDate(h),g=byId.get([h.kind,h.code,h.dbkey,date||h.month||''].join('|'))||{...h,date,pages:[h]};
+  return revisionPriority(g,groups,index,completed,h.segment,now);
+ };
+ return hits.map((h,i)=>({...h,resetPriority:priority(h),_priorityOrder:i})).sort((a,b)=>a.resetPriority-b.resetPriority||a._priorityOrder-b._priorityOrder).map(({_priorityOrder,...h})=>h);
+}
+function dateOption(g,options=[]){
+ const format=x=>revisionDate(x)?monthLabel(revisionDate(x)):x.month||'Date unknown',label=format(g),same=options.filter(x=>format(x)===label);
+ return same.length>1?label+' · '+(same.findIndex(x=>x.id===g.id)+1):label;
 }
 function revisionSegment(group,segment){
  if(!segment)return null;
@@ -132,7 +174,7 @@ function mergeBounds(rects){
 }
 function groupBounds(g,targets){return mergeBounds(targets.filter(t=>t.g.id===g.id).map(t=>t.r))}
 function aisles(g,targets){return [...new Set(targets.filter(t=>t.g.id===g.id&&t.aisle).map(t=>t.aisle))].sort((a,b)=>a-b)}
-function pointTargets(targets,x,y){const found=targets.filter(t=>x>=t.r[0]&&x<=t.r[2]&&y>=t.r[1]&&y<=t.r[3]);return found.sort((a,b)=>Number(upcoming(a.g))-Number(upcoming(b.g))||Number(b.exact)-Number(a.exact)||(a.r[2]-a.r[0])*(a.r[3]-a.r[1])-(b.r[2]-b.r[0])*(b.r[3]-b.r[1])||['inline','planner','nextplanner'].indexOf(a.g.kind)-['inline','planner','nextplanner'].indexOf(b.g.kind)||b.g.date.localeCompare(a.g.date))}
+function pointTargets(targets,x,y,groups=null,index=null,completed=new Set()){const found=targets.filter(t=>x>=t.r[0]&&x<=t.r[2]&&y>=t.r[1]&&y<=t.r[3]);return found.sort((a,b)=>(groups?revisionPriority(a.g,groups,index,completed,a.s?.segment||'')-revisionPriority(b.g,groups,index,completed,b.s?.segment||''):Number(upcoming(a.g))-Number(upcoming(b.g)))||Number(b.exact)-Number(a.exact)||(a.r[2]-a.r[0])*(a.r[3]-a.r[1])-(b.r[2]-b.r[0])*(b.r[3]-b.r[1])||['inline','planner','nextplanner'].indexOf(a.g.kind)-['inline','planner','nextplanner'].indexOf(b.g.kind)||a.g.date.localeCompare(b.g.date))}
 function mapLabel(g,targets,index){if(layoutMatch(g,index)==='mismatch')return 'Layout size differs from floorplan';const ts=targets.filter(t=>t.g.id===g.id),a=aisles(g,targets);return ts.length?(a.length?'Aisle '+a.join(', '):'Aisle not numbered')+(ts.some(t=>t.old)?' · Last known map':'')+(ts.some(t=>t.wholeOnly)?' · Segment positions unverified':''):'Not yet mapped'}
 // Export exactly the source pages represented by the chosen revision / segment.
 // The full source sheet is used (not the cropped, spotlighted diagram).
@@ -187,6 +229,16 @@ async function list(month,api=root.PogPlacement.api){
  if(!/^\d{4}-\d{2}$/.test(month))throw Error('Invalid month');
  const rows=[];for(let offset=0;offset<5000;offset+=300){const r=await api(root.PogPlacement.BASE+'/rest/v1/pog_reset_schedule?store_id=eq.1518&revision_key=like.*:'+month+'&select=*&order=revision_key&limit=300&offset='+offset);if(!Array.isArray(r))throw Error('Invalid reset schedule');rows.push(...r);if(r.length<300)return new Map(rows.map(v=>[v.revision_key,v]))}throw Error('Schedule too large');
 }
+async function completedKeys(api=root.PogPlacement.api){
+ const keys=new Set();
+ for(let offset=0;offset<10000;offset+=300){
+  const rows=await api(root.PogPlacement.BASE+'/rest/v1/pog_reset_schedule?store_id=eq.1518&status=eq.completed&select=revision_key,status&order=revision_key&limit=300&offset='+offset);
+  if(!Array.isArray(rows))throw Error('Invalid completed POG list');
+  for(const r of rows)if(r.status==='completed'&&/^[A-Z0-9]{4}:\d{1,20}:20\d{2}-(?:0[1-9]|1[0-2])$/.test(r.revision_key))keys.add(r.revision_key);
+  if(rows.length<300)return keys;
+ }
+ throw Error('Completed POG list too large');
+}
 async function save(g,field,value,old,api=root.PogPlacement.api){
  if(!g.key)throw Error('POG revision unavailable');const r=old||defaultRow;
  const due=field==='due';
@@ -215,6 +267,6 @@ async function quotePrice(sku,signal,{priceUrl,exactPrice,freshPriceResponse}){
   return exactPrice(JSON.parse(text),sku);
  }catch(e){return null}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
 }
-const exports={quotePrice,monthKey,monthLabel,monthChoices,localDay,type,palette,catalog,planWidth,mapWidths,layoutMatch,storeCatalog,locationFits,upcoming,revisionOptions,revisionSegment,selectionLabel,mapHighlights,coverage,coverageLabel,fullBounds,exportPages,exportFilename,imagePdf,renderPdf,segments,monthly,status,statusText,color,geometry,mergeBounds,groupBounds,aisles,pointTargets,mapLabel,defaultRow,list,save,rect};
+const exports={quotePrice,monthKey,monthLabel,monthChoices,localDay,type,palette,catalog,planWidth,mapWidths,layoutMatch,storeCatalog,locationFits,upcoming,revisionKey,revisionDate,revisionPriority,prioritizeLocations,dateOption,completedKeys,revisionOptions,revisionSegment,selectionLabel,mapHighlights,coverage,coverageLabel,fullBounds,exportPages,exportFilename,imagePdf,renderPdf,segments,monthly,status,statusText,color,geometry,mergeBounds,groupBounds,aisles,pointTargets,mapLabel,defaultRow,list,save,rect};
 if(typeof module==='object'&&module.exports)module.exports=exports;else root.PogUtility=exports;
 })(globalThis);

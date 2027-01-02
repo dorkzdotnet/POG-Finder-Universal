@@ -103,3 +103,21 @@ const coexist={...fixture,placements:[...fixture.placements,{...fixture.placemen
 assert.equal(F.locate(coexist,{code:'CFRN',pog:'20FT',segment:'1 of 5'}).r[0],80);
 assert.equal(F.locate(coexist,{code:'CFRN',pog:'24FT',segment:'1 of 6'}).r[0],300);
 console.log('Header-only pages, exact size result filtering, multi-size fixtures, current/upcoming revision and partial segment fallback: PASS');
+
+{
+const revFixture={storeId:'1518',placements:[{code:'DPUB',text:'DPUB - PICK UP BAGS 12 ft',r:[0,0,12,4],axis:0,boundaries:[0,4,8,12]}]};
+const rv=(dbkey,month,segments,width=12)=>segments.map(n=>({...h,kind:'inline',code:'DPUB',dbkey,month,segment:n+' of 3',page:n,pog:'PICK UP BAGS '+width+'FT'}));
+const old=rv('100','January 2026',[1,2,3]),jan=rv('200','January 2027',[1,2,3]),feb=rv('300','February 2027',[1,2]),wrong=rv('400','February 2027',[1,2,3],24);
+const revisions=U.catalog([...old,...jan,...feb,...wrong]),now=new Date(2027,0,2);
+const first=(hits,complete)=>U.prioritizeLocations(hits,revisions,revFixture,new Set(complete),now);
+assert.equal(first([feb[0],jan[0],old[0]],[])[0].dbkey,'100');
+assert.equal(first([feb[0],jan[0],old[0]],['DPUB:200:2027-01'])[0].dbkey,'200');
+assert.equal(first([feb[0],jan[0],old[0]],['DPUB:200:2027-01','DPUB:300:2027-02'])[0].dbkey,'300');
+assert.equal(first([jan[2],old[2]],['DPUB:200:2027-01','DPUB:300:2027-02'])[0].dbkey,'200');
+assert.equal(first([feb[0]],[])[0].resetPriority,2);
+assert.equal(first([old[0]],['DPUB:200:2027-01'])[0].resetPriority,3);
+assert.equal(first([old[0],jan[0]],['DPUB:400:2027-02'])[0].dbkey,'100');
+assert.equal(U.dateOption(revisions.find(g=>g.dbkey==='100'),revisions),'January 2026');
+console.log('Completion-based location ordering: oldest until reset, completed supersedes, undo, partial reset and wrong-size exclusions: PASS');
+
+}

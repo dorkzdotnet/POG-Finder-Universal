@@ -42,3 +42,11 @@
 .ut .ut-revision select{width:100%;min-height:32px;height:32px;font-size:12px;padding:3px 6px}
 .ut-expanded .ut-revision strong{font-size:11px}
 .ut-expanded .ut-revision small{display:none}
+
+/* A fixed compact map readout keeps selection and deselection pixel-stable. */
+.ut>.ut-note:empty{display:none}
+.ut-map-details{flex:0 0 42px;height:42px;flex-direction:row;align-items:center;gap:7px}
+.ut-map-description{font-size:12px;line-height:1.35;max-height:42px}
+.ut .ut-map-details select{width:132px;max-width:44%;height:34px;min-height:34px}
+.ut-revision{flex-direction:row;align-items:center;justify-content:space-between;gap:8px}
+.ut .ut-revision select{width:auto;max-width:55%;min-width:122px}

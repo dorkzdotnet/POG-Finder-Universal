@@ -30,7 +30,7 @@ function placementUnknown(raw,format,skuMode){
   if(!current())return;
   if(!ok){say('empty-title','Could not check approved placements');say('empty-copy','Check your internet connection and scan again.');say('status','Placement sync unavailable · '+raw);return}
   const hits=placementLookup(raw,format,skuMode);
-  if(hits.length){state.results=hits;state.selected=0;state.kind=hits[0].kind;state.whole=false;display(true);ready()}else missing();
+  if(hits.length){state.results=utilityPrioritize(hits);state.selected=0;state.kind=state.results[0].kind;state.whole=false;display(true);ready()}else missing();
  });
 }
 function placementClear(){++placementEpoch;placementUnknownRaw='';show('placement-request',false)}

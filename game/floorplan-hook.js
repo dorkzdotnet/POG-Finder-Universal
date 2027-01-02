@@ -38,14 +38,14 @@ $('floor-open').onclick=async()=>{const h=getHit(),m=floorMatch(h),record=floorR
 new ResizeObserver(()=>{if(!$('floor-modal').hidden)floorGestures.reset();}).observe($('floor-view'));
 const floorReady=floorRead().then(async r=>{
  floorRecord=r;floorInfo();floorResult(getHit());
- if(!r?.file||!r.index||r.index.geometryRevision===3)return;
+ if(!r?.file||!r.index||r.index.geometryRevision===4)return;
  // Rebuild old geometry from the saved PDF, without fetching anything or
  // changing the profile/remote identity. Existing numbered-fixture markers
  // already provide a safe fallback if local indexing fails.
  floorBusy=true;floorInfo();
  try{
   const index=await floorParse(r.file,r.profile||null);
-  if(index.storeId!==r.index.storeId||index.date!==r.index.date||index.geometryRevision!==3)throw Error('Map metadata changed');
+  if(index.storeId!==r.index.storeId||index.date!==r.index.date||index.geometryRevision!==4)throw Error('Map metadata changed');
   await floorWrite({...r,index});
   floorResult(getHit());floorSyncStatus='Saved floorplan geometry updated.';
  }catch(e){floorSyncStatus='Saved floorplan retained; some segments may be unconfirmed.';}

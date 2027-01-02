@@ -74,7 +74,7 @@ function build(g,profile=null){
  // nearby fixtures, merge descriptions, or override an intact code.
  const owned=new Map();
  for(const l of labels){
-  if(l.mid[1]>=edge||Math.abs(l.u[0])<.9||markerPattern.test(l.text))continue;
+  if(l.mid[1]>=edge||Math.max(Math.abs(l.u[0]),Math.abs(l.u[1]))<.9||markerPattern.test(l.text))continue;
   const r=selectRect(l.mid);if(!r)continue;
   const ls=owned.get(r)||[];ls.push(l);owned.set(r,ls);
  }
@@ -85,18 +85,32 @@ function build(g,profile=null){
  }
  const wrapped=[];
  for(const [r,ls] of owned){
-  let code=null;
-  if(ls.length===1)code=wrappedCode([ls[0].text]);
-  else if(ls.length===2){
-   const [a,b]=[...ls].sort((x,y)=>x.mid[1]-y.mid[1]);
-   const size=Math.max(a.size,b.size),dy=b.mid[1]-a.mid[1];
-   // Same font scale, separate stacked baselines, and horizontally overlapping
-   // text. A nearby unrelated line or side-by-side label cannot form a code.
-   const overlap=Math.min(a.r[2],b.r[2])-Math.max(a.r[0],b.r[0]);
-   if(size>0&&Math.min(a.size,b.size)>=size*.7&&dy>=size*.45&&dy<=size*2.1&&overlap>0)
-    code=wrappedCode([a.text,b.text]);
+  let code=null,normalizedText=null;
+  if(ls.length===1){
+   code=wrappedCode([ls[0].text]);
+  }else if(ls.length>=2&&ls.length<=3){
+   const u=ls[0].u,n=[-u[1],u[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
+   const ordered=[...ls].sort((a,b)=>dot(a.mid,n)-dot(b.mid,n)),size=Math.max(...ls.map(l=>l.size));
+   const sameDirection=ls.every(l=>dot(l.u,u)>.99&&l.size>=size*.7);
+   const stacked=ordered.slice(1).every((l,i)=>{
+    const a=ordered[i],dy=dot(l.mid,n)-dot(a.mid,n);
+    const a0=dot(a.start,u),b0=dot(l.start,u),overlap=Math.min(a0+a.len,b0+l.len)-Math.max(a0,b0);
+    return dy>=size*.45&&dy<=size*2.1&&overlap>0;
+   });
+   if(sameDirection&&stacked){
+    if(ordered.length===2)code=wrappedCode(ordered.map(l=>l.text));
+    // A split alphabetic code is only trusted when the same rectangle also
+    // contains the full printed dimension. Example: DTB / X 3 f / t.
+    const a=ordered[0].text,b=ordered[1].text.match(/^([A-Z0-9]{1,3})(?:\s+(.+))?$/);
+    if(!code&&/^[A-Z]{1,3}$/.test(a)&&b){
+     const candidate=a+b[1],tail=[b[2]||'',...ordered.slice(2).map(l=>l.text)].join(' ').trim().replace(/\bf\s+t\b/gi,'ft');
+     if(/^[A-Z][A-Z0-9]{3}$/.test(candidate)&&/^\d+(?:\.\d+)?\s*(?:ft|feet|[•′'’])(?:\s*\d+(?:\.\d+)?\s*(?:in|inches|["″]))?$/i.test(tail)&&printedWidth(tail)!=null){
+      code=candidate;normalizedText=code+' '+tail;
+     }
+    }
+   }
   }
-  if(code)wrapped.push({text:code,mid:center(r),start:center(r),u:[1,0],len:0,targetRect:r});
+  if(code)wrapped.push({text:code,mid:center(r),start:center(r),u:[1,0],len:0,targetRect:r,normalizedText});
  }
  for(const l of [...labels,...wrapped]){
   if(l.mid[1]>=edge||markerPattern.test(l.text)||!codePattern.test(l.text))continue;
@@ -107,7 +121,7 @@ function build(g,profile=null){
    if(!r||r[2]-r[0]>width*.45||r[3]-r[1]>height*.45)continue;
    const same=placements.find(z=>intersection(z.r,r)/Math.min(area(z.r),area(r))>.9);if(same)continue;
    // All lines in the printed POG rectangle (not neighbouring fixture text).
-   const text=labels.filter(a=>inside(r,a.mid,.3)&&!markerPattern.test(a.text)).map(a=>a.text).join(' ');
+   const text=l.normalizedText||labels.filter(a=>inside(r,a.mid,.3)&&!markerPattern.test(a.text)).map(a=>a.text).join(' ');
    const seg=text.match(/Segs?\s*:\s*(\d+)\s*[-–]\s*(\d+)\s*of\s*(\d+)/i);
    const horizontal=(r[2]-r[0])>=(r[3]-r[1]);
    const axis=horizontal?0:1,other=1-axis;
@@ -126,7 +140,7 @@ function build(g,profile=null){
  if(placements.length<5||markers.length<2)throw Error('No supported vector floorplan found. Use the original searchable floorplan PDF, not a screenshot.');
  const mapRects=placements.map(z=>z.r).concat(markers.map(z=>z.r)),pad=18*width/792;
  const crop=[clamp(Math.min(...mapRects.map(r=>r[0]))-pad,0,width),clamp(Math.min(...mapRects.map(r=>r[1]))-pad,0,height),clamp(Math.max(...mapRects.map(r=>r[2]))+pad,0,width),clamp(Math.max(...mapRects.map(r=>r[3]))+pad,0,height)];
- return {version:1,geometryRevision:3,date,storeId,width,height,crop,placements,markers:markers.filter(m=>m.aisle).sort((a,b)=>b.feet-a.feet).filter((m,i,a)=>a.findIndex(z=>z.id===m.id)===i)};
+ return {version:1,geometryRevision:4,date,storeId,width,height,crop,placements,markers:markers.filter(m=>m.aisle).sort((a,b)=>b.feet-a.feet).filter((m,i,a)=>a.findIndex(z=>z.id===m.id)===i)};
 }
 // For a viewer facing the shelf, segment 1 is always their leftmost segment.
 // On a map with y increasing down: standing BELOW a horizontal shelf starts

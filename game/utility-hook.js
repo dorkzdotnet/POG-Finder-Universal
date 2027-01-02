@@ -1,4 +1,26 @@
-let utilitySession=null;
+let utilitySession=null,utilityCompleted=new Set(),utilityCompletionEpoch=0,utilityCompletionBusy=false,utilityCompletionAt=0,utilitySources=[],utilityGroups=[];
+try{utilityCompleted=new Set(JSON.parse(localStorage.getItem('pog.utility.completed.1518')||'[]'))}catch{}
+function utilityAcceptCompletion(keys){utilityCompletionEpoch++;utilityCompleted=new Set(keys);try{localStorage.setItem('pog.utility.completed.1518',JSON.stringify([...utilityCompleted]))}catch{}}
+async function utilitySyncCompletions(force=false){
+ if(floorRecord?.index?.storeId!=='1518'||utilityCompletionBusy||document.hidden||(!force&&Date.now()-utilityCompletionAt<15000))return;
+ utilityCompletionBusy=true;utilityCompletionAt=Date.now();const epoch=utilityCompletionEpoch;
+ try{const keys=await PogUtility.completedKeys();if(epoch===utilityCompletionEpoch)utilityAcceptCompletion(keys)}catch{}finally{utilityCompletionBusy=false}
+}
+floorReady.then(()=>utilitySyncCompletions(true)).catch(()=>{});
+window.addEventListener('online',()=>utilitySyncCompletions(true));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)utilitySyncCompletions(true)});
+setInterval(()=>utilitySyncCompletions(),15000);
+function utilityPrioritize(hits){
+ void utilitySyncCompletions();
+ if(!hits.length)return hits;
+ const sources=['inline','planner','nextplanner'].map(k=>state[k]);
+ if(sources.some((x,i)=>x!==utilitySources[i])||utilitySources.length!==sources.length){
+  utilitySources=sources;utilityGroups=PogUtility.catalog(['inline','planner','nextplanner'].flatMap(kind=>[...(state[kind]?.hits||[]),...(state[kind]?.pageCatalog||[])].map(h=>({...h,kind}))));
+ }
+ return PogUtility.prioritizeLocations(hits,utilityGroups,floorRecord?.index,floorRecord?.index?.storeId==='1518'?utilityCompleted:new Set());
+}
+function utilityPriorityText(h){return h.kind==='inline'?(h.resetPriority===2?' · Pending reset':h.resetPriority===3?' · Previous POG':''):''}
+
 Pog.locationFilter=h=>PogUtility.locationFits(h,floorRecord?.index);
 function utilityClose(){utilitySession?.dispose();utilitySession=null}
 async function utilityCatalogUpgrade(){
@@ -24,7 +46,7 @@ async function utilityOpen(mode){
  if(!await utilityCatalogUpgrade())return;
  const descriptors=['inline','planner','nextplanner'].flatMap(kind=>[...(state[kind]?.hits||[]),...(state[kind]?.pageCatalog||[])].map(h=>({...h,kind})));
  modal('utility-modal',true);
- utilitySession=PogUtilityUI.mount($('utility-root'),{mode,priceEnabled:prefs.onlinePrice!==false,quotePrice:(sku,signal)=>PogUtility.quotePrice(sku,signal,{priceUrl,exactPrice,freshPriceResponse}),index:floorRecord?.index,descriptors,anchors:d=>Promise.resolve(PogPlacement.anchors(descriptors,d)),mapDoc:floorRecord?.file?()=>openPdf(floorRecord.file):null,segmentDoc:d=>{if(!state[d.kind]?.file)throw Error('Import the PDF to view this diagram.');return openPdf(state[d.kind].file)},flipped:prefs.floorFlipped===true,onFlip:v=>{prefs.floorFlipped=v;savePrefs();if(($('floor-flip').getAttribute('aria-pressed')==='true')!==v){floorGestures.flip();$('floor-flip').setAttribute('aria-pressed',String(v));}},close:()=>modal('utility-modal',false)});
+ utilitySession=PogUtilityUI.mount($('utility-root'),{mode,priceEnabled:prefs.onlinePrice!==false,quotePrice:(sku,signal)=>PogUtility.quotePrice(sku,signal,{priceUrl,exactPrice,freshPriceResponse}),index:floorRecord?.index,completed:[...utilityCompleted],onCompletion:utilityAcceptCompletion,descriptors,anchors:d=>Promise.resolve(PogPlacement.anchors(descriptors,d)),mapDoc:floorRecord?.file?()=>openPdf(floorRecord.file):null,segmentDoc:d=>{if(!state[d.kind]?.file)throw Error('Import the PDF to view this diagram.');return openPdf(state[d.kind].file)},flipped:prefs.floorFlipped===true,onFlip:v=>{prefs.floorFlipped=v;savePrefs();if(($('floor-flip').getAttribute('aria-pressed')==='true')!==v){floorGestures.flip();$('floor-flip').setAttribute('aria-pressed',String(v));}},close:()=>modal('utility-modal',false)});
 }
 $('utility-map').onclick=()=>utilityOpen('map');
 $('utility-month').onclick=()=>utilityOpen('months');

@@ -21,7 +21,8 @@ def upgrade_utility(html,root):
  one("function indexedCameraResult(results){return results.find(r=>Pog.lookup(r.rawValue,r.format,['inline','planner']", "function indexedCameraResult(results){return results.find(r=>Pog.lookup(r.rawValue,r.format,(typeof placementShelfCapture!=='undefined'&&placementShelfCapture?['inline','planner']:['inline','planner','nextplanner'])")
  html=html.replace("(a.kind==='inline'?0:1)-(b.kind==='inline'?0:1)","['inline','planner','nextplanner'].indexOf(a.kind)-['inline','planner','nextplanner'].indexOf(b.kind)")
  one("for(const k of ['inline','planner']){const el=$(k+'-tab');el.textContent=(k==='inline'?'Inline':'Planner')+", "for(const k of ['inline','planner','nextplanner']){const el=$(k+'-tab');if(k==='nextplanner')el.hidden=!state.results.some(z=>z.kind===k);el.textContent=(k==='inline'?'Inline':k==='planner'?'Planner':'Upcoming')+")
- one("say('kind',h.kind.toUpperCase()+' · '+compactMonth", "say('kind',(h.kind==='nextplanner'?'ON UPCOMING PLANNER':h.kind.toUpperCase())+' · '+compactMonth")
+ one("state.results=state.skuInput?Pog.lookupSku(raw,indices):Pog.lookup(raw,format,indices);","state.results=utilityPrioritize(state.skuInput?Pog.lookupSku(raw,indices):Pog.lookup(raw,format,indices));")
+ one("say('kind',h.kind.toUpperCase()+' · '+compactMonth", "say('kind',(h.kind==='nextplanner'?'ON UPCOMING PLANNER':h.kind.toUpperCase()+utilityPriorityText(h))+' · '+compactMonth")
  one('<small id="planner-info"></small><button data-import="planner">Choose planner PDF</button></div>', '<small id="planner-info"></small><button data-import="planner">Choose planner PDF</button></div><div class="source"><strong>Upcoming planner (optional)</strong><small id="nextplanner-info"></small><button data-import="nextplanner">Choose upcoming planner PDF</button></div>')
  one("function updateSources(){for(const k of ['inline','planner'])", "function updateSources(){for(const k of ['inline','planner','nextplanner'])")
  one("return {...files,...PogFloorRemote.optional(m.files)}","if(m.files?.nextplanner){const f=m.files.nextplanner;if(!Number.isSafeInteger(f.size)||f.size<5||f.size>MAX||!(/^[0-9a-f]{64}$/).test(f.sha256))throw Error('Invalid upcoming planner manifest');files.nextplanner={size:f.size,sha256:f.sha256}}return {...files,...PogFloorRemote.optional(m.files)}")
@@ -57,5 +58,5 @@ def upgrade_utility(html,root):
  i=html.rfind('<script',0,html.index(marker))
  html=html[:i]+'<script>\n'+scripts+'\n</script>\n'+html[i:]
  one("show('app');show('boot',false);applyPrefs();restore();requestPortraitLock();requestAnimationFrame(animation);",(root/'utility-hook.js').read_text()+"\nshow('app');show('boot',false);applyPrefs();restore();requestPortraitLock();requestAnimationFrame(animation);")
- html=html.replace('Universal Edition v1.44','Universal Edition v2.0.9').replace('Universal v1.44','Universal v2.0.9')
+ html=html.replace('Universal Edition v1.44','Universal Edition v2.0.10').replace('Universal v1.44','Universal v2.0.10')
  return html

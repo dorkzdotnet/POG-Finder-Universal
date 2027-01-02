@@ -8,12 +8,15 @@ function mount(node,a){
  node.replaceChildren();const shell=make('div','ut'),head=make('div','ut-head'),title=make('h2'),close=btn('×',()=>{dispose();a.close()});close.setAttribute('aria-label','Close utility');head.append(title,close);const body=make('div','ut-grow'),note=make('div','ut-note');body.style.cssText='display:flex;flex-direction:column;min-height:0;gap:8px';shell.append(head,note,body);node.append(shell);
  const groups=U.storeCatalog(U.catalog(a.descriptors),a.index),allTargets=U.geometry(groups,a.index);
  const store=a.index?.storeId==='1518',records=new Map();
+ let completed=new Set(store?a.completed||[]:[]),completionEpoch=0,completionBusy=false;
+ function publishCompleted(keys){completed=new Set(keys);a.onCompletion?.([...completed])}
+ async function refreshCompletion(){if(!store||disposed||completionBusy||document.hidden)return;const epoch=completionEpoch;completionBusy=true;try{const next=await U.completedKeys(a.api);if(!disposed&&epoch===completionEpoch)publishCompleted(next)}catch{}finally{completionBusy=false}}
  let mode='months',month='',filter='all',sort='due',disposed=false,syncing=false,loaded=false,message='',renderId=0,timer=0,editing=false,viewCleanup=()=>{},redrawMap=null,mapReturn='home',flipped=!!a.flipped,selection=null,selectionOptions=[],showFull=false;
  const status=s=>note.textContent=s;
  function cleanup(){viewCleanup();viewCleanup=()=>{};redrawMap=null;++renderId}
  function dispose(){if(disposed)return;disposed=true;cleanup();clearInterval(timer);root.removeEventListener('online',onOnline);document.removeEventListener('visibilitychange',onVisible)}
- function onOnline(){if(month)void refresh()}
- function onVisible(){if(!document.hidden&&month)void refresh()}
+ function onOnline(){void refreshCompletion();if(month)void refresh()}
+ function onVisible(){if(!document.hidden){void refreshCompletion();if(month)void refresh()}}
  root.addEventListener('online',onOnline);document.addEventListener('visibilitychange',onVisible);
  function screen(name,heading){cleanup();shell.classList.remove('ut-expanded');mode=name;title.textContent=heading;body.replaceChildren();status('');}
  const monthGroups=()=>U.monthly(groups,month);
@@ -58,7 +61,7 @@ function mount(node,a){
   popup('Update POG status',g.code+' · '+g.name+'\nThis status is shared with everyone.',[sel,name,label],'Confirm',async()=>{
    const display=name.value.trim();if(sel.value==='completed'&&!display)throw Error('Enter your first name or initials.');
    if(display.length>48||/[\x00-\x1f\x7f]/.test(display))throw Error('Enter a valid display name.');
-   const r=await U.save(g,'status',{status:sel.value,name:display},old,a.api);records.set(g.key,r);if(sel.value==='completed')try{localStorage.setItem('pog.utility.display-name',display)}catch{}
+   const r=await U.save(g,'status',{status:sel.value,name:display},old,a.api);records.set(g.key,r);completionEpoch++;if(r.status==='completed')completed.add(g.key);else completed.delete(g.key);publishCompleted(completed);if(sel.value==='completed')try{localStorage.setItem('pog.utility.display-name',display)}catch{}
   })
  }
  function showList(){screen('list',U.monthLabel(month));renderList()}
@@ -111,15 +114,21 @@ function mount(node,a){
    else{const seen=new Set();for(const t of ts){const r=pt(t.r),key=r.join(',');if(seen.has(key))continue;seen.add(key);ctx.strokeStyle=U.palette[groupsOnMap.indexOf(t.g)%U.palette.length]+'c0';ctx.lineWidth=Math.max(2,base.width*.0014);ctx.strokeRect(r[0],r[1],r[2]-r[0],r[3]-r[1])}}
    if(selection){const col=monthly?(highlights.find(z=>z.groups.includes(selection.g))?.color||'#4bf7e1'):'#4bf7e1';const b=selection.s?[selection.r]:U.groupBounds(selection.g,ts);for(const r of b)neon(ctx,pt(r),col,base,true);if(monthly&&!selection.s)for(const f of footprints.filter(f=>f.g===selection.g))outline(ctx,pt(f.r),col,base,true)}
   };
-  function choose(item){selection=item;confirm.disabled=!item;desc.textContent=item?item.g.code+' · '+(item.s?'Segment '+item.s.segment:'Entire POG')+(U.upcoming(item.g)?' · UPCOMING':U.revisionOptions(item.g,groups,a.index).future.length?' · UPCOMING UPDATE AVAILABLE':'')+' · '+item.g.name+' · '+U.type(item.g.kind)+' · '+(item.g.month||'Date unknown')+' · '+U.mapLabel(item.g,ts,a.index)+(monthly&&U.coverageLabel(item.g)?' · '+U.coverageLabel(item.g):'')+(item.estimated?' · Estimated segment':''):'Tap a segment · Hold to select the entire POG';desc.scrollTop=0;paint()}
+  function choose(item){selection=item;confirm.disabled=!item;
+   if(!item){desc.textContent='Tap a segment · Hold to select the entire POG';desc.title='';paint();return}
+   const seg=item.s?.segment||'',rank=monthly?Number(U.upcoming(item.g))*2:U.revisionPriority(item.g,groups,a.index,completed,seg),opts=U.revisionOptions(item.g,groups,a.index,new Date(),completed,seg);
+   desc.textContent=item.g.code+' · '+(seg?'Segment '+seg:'Entire POG')+' · '+U.mapLabel(item.g,ts,a.index)+(rank===2?' · PENDING RESET':rank===3?' · PREVIOUS POG':opts.future.length?' · UPCOMING UPDATE AVAILABLE':'');
+   desc.title=U.selectionLabel(item.g);desc.scrollTop=0;paint()
+  }
+  function optionLabel(t){return U.dateOption(t.g,selectionOptions.map(x=>x.g))}
   function pick(e,whole){if(!mapping)return;const b=canvas.getBoundingClientRect();let x=(e.clientX-b.left)/b.width,y=(e.clientY-b.top)/b.height;if(flipped){x=1-x;y=1-y}x=mapping.r[0]+x*base.width/mapping.scale;y=mapping.r[1]+y*base.height/mapping.scale;
-   const hits=U.pointTargets(ts,x,y),seen=new Set();if(monthly&&!hits.length)hits.push(...U.pointTargets(footprints,x,y));selectionOptions=[];for(const t of hits){const sh=whole||monthly||!t.exact?null:t.s,k=t.g.id+'|'+(sh?.segment||'whole');if(seen.has(k))continue;seen.add(k);selectionOptions.push({...t,s:sh})}
-   select.replaceChildren();for(const [i,t] of selectionOptions.entries())select.append(new Option(U.selectionLabel(t.g)+' · '+(t.s?t.s.segment:'Entire POG'),String(i)));select.hidden=selectionOptions.length<2;choose(selectionOptions[0]||null)
+   const hits=U.pointTargets(ts,x,y,monthly?null:groups,a.index,completed),seen=new Set();if(monthly&&!hits.length)hits.push(...U.pointTargets(footprints,x,y));selectionOptions=[];for(const t of hits){const sh=whole||monthly||!t.exact?null:t.s,k=t.g.id+'|'+(sh?.segment||'whole');if(seen.has(k))continue;seen.add(k);selectionOptions.push({...t,s:sh})}
+   select.replaceChildren();for(const [i,t] of selectionOptions.entries())select.append(new Option(optionLabel(t),String(i)));select.hidden=selectionOptions.length<2;choose(selectionOptions[0]||null)
   }
   select.onchange=()=>choose(selectionOptions[+select.value]);
   function restoreSelection(){
    selectionOptions=resume?.options||[];select.replaceChildren();
-   for(const [i,t] of selectionOptions.entries())select.append(new Option(U.selectionLabel(t.g)+' · '+(t.s?t.s.segment:'Entire POG'),String(i)));
+   for(const [i,t] of selectionOptions.entries())select.append(new Option(optionLabel(t),String(i)));
    select.hidden=selectionOptions.length<2;
    if(resume?.item){const j=selectionOptions.indexOf(resume.item);select.value=String(Math.max(0,j))}
    choose(resume?.item||null);
@@ -129,29 +138,29 @@ function mount(node,a){
   host.addEventListener('pointermove',e=>{if(down&&e.pointerId===down.id&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>10){down.cancel=true;clearTimeout(hold)}});
   for(const type of ['pointercancel','lostpointercapture'])host.addEventListener(type,e=>{if(down?.id===e.pointerId){down=null;clearTimeout(hold)}});
   host.addEventListener('pointerup',e=>{if(down?.id===e.pointerId){clearTimeout(hold);if(!down.cancel&&!down.held&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<=10)pick(e,false);down=null}});
-  redrawMap=paint;status(monthly?'Glow: reset segments · Thin outline: full/uncertain reset footprint · Red overdue · Green completed':'Tap a segment or hold to select the entire POG.');desc.textContent='Opening map…';
+  redrawMap=paint;status(monthly?'Glow: reset segments · Thin outline: full/uncertain reset footprint · Red overdue · Green completed':'');desc.textContent='Opening map…';
   let doc;try{doc=await a.mapDoc();mapping=await PogPlacementPicker.raster(doc,1,a.index.crop,base);if(disposed||sequence!==renderId)return;canvas.width=base.width;canvas.height=base.height;restoreSelection();if(!ts.length)desc.textContent='No mapped POGs in this view.';if(resume?.camera)g.restore(resume.camera);else g.reset()}catch(e){if(sequence===renderId)desc.textContent='Unable to open floorplan. Try importing it again.'}finally{if(doc)await doc.destroy()}
  }
  async function showDiagram(group,segment,back,context=null){
-  context=context||{segment,options:U.revisionOptions(group,groups,a.index)};
+  context=context||{segment,options:U.revisionOptions(group,groups,a.index,new Date(),completed,segment?.segment||'')};
   const pages=segment?segment.pages:group.pages;let i=0,whole=false,task=0,currentDoc=null;
-  screen('diagram',group.code+' · '+U.type(group.kind)+(U.upcoming(group)?' · UPCOMING':''));status(group.name+' · '+(group.month||'Date not listed')+(U.coverageLabel(group)?' · '+U.coverageLabel(group):''));
-  const {current,future}=context.options;
-  if(future.length){
+  const {current,future,prior}=context.options,revisions=[...current,...future,...prior],rank=U.revisionPriority(group,groups,a.index,completed,context.segment?.segment||'');
+  screen('diagram',group.code+' · '+U.type(group.kind));
+  status(group.name.split('/')[0]+(revisions.length<2?' · '+(group.month||'Date not listed'):''));
+  note.title=group.name;
+  if(revisions.length>1||rank===2||rank===3){
    const revision=make('div','ut-revision');
-   const badge=make('strong',U.upcoming(group)?'ut-upcoming':'',''+(U.upcoming(group)?'UPCOMING POG':'CURRENT POG')+' · '+(group.month||'Date unknown'));
-   const switcher=make('select');switcher.setAttribute('aria-label','Switch current or upcoming POG');
-   for(const [label,entries] of [['Current',current],['Upcoming',future]]){
-    if(!entries.length)continue;const optgroup=make('optgroup');optgroup.label=label;
-    for(const r of entries)optgroup.append(new Option(label+' · '+(r.month||U.type(r.kind))+' · '+r.dbkey,r.id));
-    switcher.append(optgroup);
+   const badge=make('strong',rank===2?'ut-upcoming':'',rank===2?'UPCOMING POG':rank===3?'PREVIOUS POG':'CURRENT POG');
+   revision.append(badge);
+   if(revisions.length>1){
+    const switcher=make('select');switcher.setAttribute('aria-label','Switch current or upcoming POG');
+    for(const r of revisions)switcher.append(new Option(U.dateOption(r,revisions),r.id));
+    switcher.value=group.id;
+    switcher.onchange=()=>{const next=revisions.find(r=>r.id===switcher.value);if(next&&next.id!==group.id)showDiagram(next,U.revisionSegment(next,context.segment),back,context)};
+    revision.append(switcher);
    }
-   switcher.value=group.id;
-   switcher.onchange=()=>{const next=[...current,...future].find(r=>r.id===switcher.value);if(next&&next.id!==group.id)showDiagram(next,U.revisionSegment(next,context.segment),back,context)};
-   revision.append(badge,switcher);
-   if(!current.length)revision.append(make('small','','Current revision is not in the loaded PDFs.'));
-   if(context.segment&&!segment)revision.append(make('small','','This revision does not list the selected segment; showing its available POG pages.'));
    body.append(revision);
+   if(context.segment&&!segment)body.append(make('small','','This revision does not list the selected segment; showing its available POG pages.'));
   }
   const desc=make('div','ut-note ut-diagram-description'),host=make('div','ut-view'),canvas=make('canvas'),base=make('canvas');host.append(canvas);
   const product=make('div','ut-product unselected'),productName=make('strong','','No item selected'),productMeta=make('small','','Tap a product to see its details.'),productChoices=make('select'),clearProduct=btn('×',()=>selectProduct(null));clearProduct.setAttribute('aria-label','Clear selected product');productChoices.setAttribute('aria-label','Choose product at this location');productChoices.hidden=true;
@@ -282,7 +291,7 @@ function mount(node,a){
    finally{temp.width=temp.height=comparison.width=comparison.height=1;if(doc&&currentDoc===doc){currentDoc=null;try{await doc.destroy()}catch{}}}
   }void open(0)
  }
- timer=setInterval(()=>{if(month&&!document.hidden&&!editing)void refresh()},15000);
+ void refreshCompletion();timer=setInterval(()=>{if(!editing)void refreshCompletion();if(month&&!document.hidden&&!editing)void refresh()},15000);
  if(a.mode==='map'){mapReturn='home';void showMap(false)}else showMonths();return {dispose};
 }
 root.PogUtilityUI={mount};

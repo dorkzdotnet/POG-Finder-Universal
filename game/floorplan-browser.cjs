@@ -15,7 +15,7 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
  // Simulate an existing map from v1.31, then reload without any picker or network map download.
  await page.evaluate(()=>floorTest.legacy());
  assert.equal(await page.evaluate(()=>floorTest.record().index.geometryRevision),undefined);
- await page.reload();await poll(()=>window.floorTest&&floorTest.record()?.index?.geometryRevision===3&&floorTest.record().index.markers.length===2&&!floorTest.state.busy);
+ await page.reload();await poll(()=>window.floorTest&&floorTest.record()?.index?.geometryRevision===4&&floorTest.record().index.markers.length===2&&!floorTest.state.busy);
  await page.evaluate(()=>floorTest.prepare({code:'TEST',segment:'4 of 4',month:'January 2027',kind:'inline',name:'THK D BONEBRTH POUROVER BF 5.5 OZ',pog:'SYNTHETIC PLANOGRAM',dbkey:'123',sku:'5364951',upc:'123456789012',locations:['1'],marks:[],page:1}));
  assert.equal(await page.locator('#floor-aisle').innerText(),'Aisle 52');
  assert.match(await page.locator('#floor-warning').innerText(),/Last known.*Outdated map/);
@@ -42,7 +42,7 @@ const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:ass
 
  assert.equal(await page.locator('#floor-row').isVisible(),true);assert.equal(await page.locator('#floor-modal').isVisible(),false);
  // Orientation persists even after a full reload, independently of segment selection.
- await page.reload();await poll(()=>window.floorTest&&floorTest.record()?.index?.geometryRevision===3&&!floorTest.state.busy);
+ await page.reload();await poll(()=>window.floorTest&&floorTest.record()?.index?.geometryRevision===4&&!floorTest.state.busy);
  // Same saved floorplan, but a POG with its segment notch omitted.
  await page.evaluate(()=>floorTest.prepare({code:'DDDD',segment:'2 of 2',month:'December 2026',kind:'inline',name:'SYNTHETIC MISSING NOTCH',pog:'SYNTHETIC PLANOGRAM',dbkey:'123',sku:'5364951',upc:'123456789012',locations:['1'],marks:[],page:1}));
  await page.locator('#floor-open').click();await page.locator('#floor-canvas').waitFor({state:'visible',timeout:30000});

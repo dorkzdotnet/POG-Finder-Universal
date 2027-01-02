@@ -155,7 +155,7 @@ jobs:
             # When both assets exist, exercise the actual published map as well as the synthetic fixture.
             if [ -f _site/planograms/floorplan.pdf ] && [ -f _site/planograms/aisle-profile-1518.json ]; then
               node game/floorplan-test.cjs _site/planograms/floorplan.pdf _site/planograms/aisle-profile-1518.json
-              POG_VERIFY_COVERAGE=1 node game/coverage-audit.cjs _site/planograms/floorplan.pdf _site/planograms/aisle-profile-1518.json _site/planograms/inline.pdf _site/planograms/planner.pdf
+              POG_VERIFY_COVERAGE=1 POG_AUDIT_HTML=_site/index.html node game/coverage-audit.cjs _site/planograms/floorplan.pdf _site/planograms/aisle-profile-1518.json _site/planograms/inline.pdf _site/planograms/planner.pdf _site/planograms/nextplanner.pdf
             fi
           else
             echo "::error::Create a public release with tag planograms and both PDF attachments to enable downloads."

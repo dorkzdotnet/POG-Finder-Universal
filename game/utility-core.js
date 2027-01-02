@@ -1,6 +1,7 @@
 /* Store 1518 reset planning: shared pure catalogue / geometry / date rules. */
 (function(root){
 'use strict';
+const F=root.PogFloorplan??(typeof module==='object'&&module.exports?require('./floorplan-core.js'):null);
 const months=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const monthKey=s=>{const m=String(s||'').trim().match(/^([A-Za-z]+)\s+(\d{4})$/);if(!m)return '';const n=months.findIndex(v=>v.toLowerCase()===m[1].toLowerCase()||v.slice(0,3).toLowerCase()===m[1].toLowerCase());return n<0?'':m[2]+'-'+String(n+1).padStart(2,'0')};
 const monthLabel=k=>months[+k.slice(5,7)-1]+' '+k.slice(0,4);
@@ -32,15 +33,15 @@ function mapWidths(index,code){
  if(!placements.length)return [];
  const widths=[];
  for(const p of placements){
-  const text=String(p.text||'').split(/\bSegs?:/i)[0],m=text.match(/\b(\d+(?:\.\d+)?)\s*(?:ft\b|feet\b|[•′'])/i);
-  if(!m)return []; // no reliable width for every placement: don't exclude layouts
-  widths.push(Number(m[1]));
+  const text=String(p.text||'').split(/\bSegs?:/i)[0],width=F?.printedWidth(text);
+  if(width==null)return []; // no reliable width for every placement: don't exclude layouts
+  widths.push(width);
  }
  return [...new Set(widths)];
 }
 function layoutMatch(g,index){
  const width=planWidth(g.name),widths=mapWidths(index,g.code);
- return width!==null&&widths.length?(widths.includes(width)?'match':'mismatch'):'unknown';
+ return width!==null&&widths.length?(widths.some(v=>Math.abs(v-width)<=.1000001)?'match':'mismatch'):'unknown';
 }
 function storeCatalog(groups,index){
  if(!index)return groups;

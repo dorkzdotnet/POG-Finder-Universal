@@ -60,3 +60,25 @@ assert.equal(U.pointTargets(fallback,169,168)[0].g.dbkey,'570460');assert.match(
 assert.deepEqual(U.mapHighlights([cp[0]],fallback,new Map(),uncertain,F.locate)[0].rects,[]);
 assert.deepEqual(U.mapHighlights([cp[0]],fallback,new Map(),uncertain,F.locate)[0].outline,corner.placements.map(p=>p.r));
 console.log('CPAN: selectable individual segments and both-leg whole-POG fallback; wrong size and unverified reset highlights excluded: PASS');
+// Exact real freezer case dimensions (the PDF rounds to decimal feet).
+const frozen={storeId:'1518',date:'2026-12-27',width:792,placements:[
+ {code:'DPFF',text:'DPFF 3 • 10 in',r:[214.08,516,233.76,529.92],axis:0,segmentOrder:1,boundaries:[214.08,233.76]},
+ {code:'DFHH',text:'DFHH - DOG FROZEN HUNGRY HUNTER 7 • 9 in',r:[253.92,516,274.08,529.92],axis:0,segmentOrder:1,boundaries:[253.92,274.08]},
+ {code:'DFHH',text:'DFHH - DOG FROZEN HUNGRY HUNTER 7 • 9 in',r:[233.76,516,253.92,529.92],axis:0,segmentOrder:1,boundaries:[233.76,253.92]},
+ {code:'DNNF',text:'DNNF 3 • 10 in',r:[274.08,516,294.24,529.92],axis:0,segmentOrder:1,boundaries:[274.08,294.24]},
+ {code:'DPDF',text:'DPDF - DELI FRESH 7 • 11 in (4 •) Segs: 1-2 of 3',r:[314.4,517.44,334.08,529.92],axis:0,segmentOrder:1,boundaries:[314.4,334.08],range:[1,2,3]},
+ {code:'DPDF',text:'DPDF - DELI FRESH 7 • 11 in (3 • 11.00 in) Segs: 3-4 of 3',r:[294.24,517.44,313.92,529.92],axis:0,segmentOrder:1,boundaries:[294.24,313.92],range:[3,4,3]}]};
+const freezerGroups=U.catalog([...variant('572352',3.9,2,'DPFF',2),...variant('567005',7.8,4,'DFHH',4),...variant('561095',3.9,2,'DNNF',2),...variant('564834',7.8,4,'DPDF',4),...variant('564835',7.9,3,'DPDF',3)]);
+const freezerApplicable=U.storeCatalog(freezerGroups,frozen),ft=U.geometry(freezerApplicable,frozen,F.locate);
+assert.deepEqual(freezerApplicable.map(g=>g.dbkey).sort(),['561095','564835','567005','572352']);
+for(const [code,count] of [['DPFF',2],['DFHH',4],['DNNF',2],['DPDF',2]])assert.equal(ft.filter(t=>t.g.code===code).length,count,code);
+assert.equal(U.pointTargets(ft,238,523)[0].s.segment,'1 of 4');assert.equal(U.pointTargets(ft,270,523)[0].s.segment,'4 of 4');
+assert.ok(ft.filter(t=>t.g.code==='DPDF').every(t=>t.wholeOnly&&t.s===null&&t.g.dbkey==='564835'));
+assert.equal(F.locate(frozen,{code:'DPDF',segment:'3 of 3'}).ambiguous,true,'malformed 3-4 of 3 range must not invent half a fixture');
+assert.ok(Math.abs(F.printedWidth('DPFF 3 • 10 in')-3.8333333333)<1e-8);
+assert.equal(F.printedWidth('DPDF 7 • 11 in (4 •)'),7+11/12);
+assert.equal(F.printedWidth('FBET 8 ft 5 in'),8+5/12);
+assert.equal(F.printedWidth('COPT 2′ 7″'),2+7/12);
+const disconnected={...frozen,placements:frozen.placements.filter(p=>p.code==='DFHH').map((p,i)=>i===0?{...p,r:[300,516,320.16,529.92]}:p)};
+assert.equal(F.locate(disconnected,{code:'DFHH',segment:'1 of 4'}).ambiguous,true,'unconnected cabinets must not be assigned invented numbered ranges');
+console.log('Actual freezer dimensions: DPFF/DNNF 2 segments; DFHH 4 adjacent segments; DPDF correct 7.9-ft revision selectable without guessing malformed ranges: PASS');

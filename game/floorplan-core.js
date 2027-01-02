@@ -222,11 +222,40 @@ function cornerSplitRanges(index,matches,total){
  if(paths.length!==1)return matches;
  let next=1;return paths[0].map(([p,order])=>{const range=[next,next+p.count-1,total];next+=p.count;return {...p.z,range,segmentOrder:order,inferredRange:true}});
 }
+// Printed map measurements may be decimal feet, or feet followed by inches.
+// PDF headers round to a tenth of a foot; retain the inches before comparing.
+function printedWidth(text){
+ const m=String(text||'').match(/\b(\d+(?:\.\d+)?)\s*(?:ft\b|feet\b|[•′'’])(?:\s*(\d+(?:\.\d+)?)\s*(?:inches\b|in\b|["″]))?/i);
+ if(!m)return null;const feet=+m[1],inches=m[2]==null?0:+m[2];
+ return inches>=0&&inches<=12&&feet+inches/12>0?feet+inches/12:null;
+}
+// Two or more adjoining freezer/display cabinets can repeat the overall
+// POG width without ranges (DFHH). Resolve them only when their combined
+// printed/physical width, collinear geometry and facing order corroborate.
+function straightSplitRanges(index,matches,total){
+ if(matches.length<2||matches.length>8||!Number.isSafeInteger(total)||total<2||total>250||matches.some(z=>z.range)||!Number.isFinite(index.width)||index.width<=0)return matches;
+ const first=matches[0],axis=first.axis,other=1-axis,order=placementOrder(index,first),width=printedWidth(first.text),tol=Math.max(.5,1.5*index.width/792);
+ if((axis!==0&&axis!==1)||!order||!width)return matches;
+ const valid=r=>Array.isArray(r)&&r.length===4&&r.every(Number.isFinite)&&r[2]>r[0]&&r[3]>r[1];
+ if(!valid(first.r)||matches.some(z=>!valid(z.r)||z.axis!==axis||placementOrder(index,z)!==order||Math.abs((printedWidth(z.text)??-1)-width)>.01||
+  Math.abs(z.r[other]-first.r[other])>tol||Math.abs(z.r[other+2]-first.r[other+2])>tol||z.fixture&&first.fixture&&z.fixture!==first.fixture||z.aisle&&first.aisle&&z.aisle!==first.aisle))return matches;
+ const physical=[...matches].sort((a,b)=>a.r[axis]-b.r[axis]);
+ for(let i=1;i<physical.length;i++){const gap=physical[i].r[axis]-physical[i-1].r[axis+2];if(gap<-.001||gap>tol)return matches}
+ const lengths=physical.map(z=>z.r[axis+2]-z.r[axis]),sum=lengths.reduce((a,b)=>a+b,0),expected=width*5*index.width/792;
+ if(Math.abs(sum-expected)>expected*.13)return matches;
+ if(order<0){physical.reverse();lengths.reverse()}
+ const counts=lengths.map(v=>Math.round(v/sum*total));if(counts.some((n,i)=>n<1||Math.abs(n-lengths[i]/sum*total)>.18)||counts.reduce((a,b)=>a+b,0)!==total)return matches;
+ let next=1;return physical.map((z,i)=>{const range=[next,next+counts[i]-1,total];next+=counts[i];return {...z,range,segmentOrder:order,inferredRange:true}});
+}
+function malformedRanges(matches,total){
+ return matches.some(z=>Array.isArray(z.range)&&z.range[2]===total&&(!z.range.every(Number.isSafeInteger)||z.range.length!==3||z.range[0]<1||z.range[1]<z.range[0]||z.range[1]>total));
+}
 function locate(index,hit){
  if(!index||!hit)return null;
  const code=String(hit.code||'').trim().toUpperCase(),m=String(hit.segment||'').match(/^(\d+)\s+of\s+(\d+)$/i),seg=m?+m[1]:null,total=m?+m[2]:null;
  let matches=index.placements.filter(z=>z.code===code);
- matches=cornerSplitRanges(index,splitRanges(index,matches,total),total);
+ if(malformedRanges(matches,total))return {ambiguous:true};
+ matches=straightSplitRanges(index,cornerSplitRanges(index,splitRanges(index,matches,total),total),total);
  if(!matches.length)return null;
  const ranges=matches.filter(z=>z.range&&seg>=z.range[0]&&seg<=z.range[1]&&total===z.range[2]);
  if(matches.some(z=>z.range)){if(!ranges.length)return null;matches=ranges;}
@@ -242,5 +271,5 @@ function locate(index,hit){
  const outdated=!!(index.date&&mi>=0&&index.date.slice(0,7)<date[2]+'-'+String(mi+1).padStart(2,'0'));
  return {...z,r,precise,estimated,outdated,date:index.date};
 }
-const api={geometry,build,locate,validProfile,sideOrder,placementOrder,segmentBounds,splitRanges,cornerSplitRanges};if(typeof module==='object'&&module.exports)module.exports=api;else root.PogFloorplan=api;
+const api={geometry,build,locate,validProfile,sideOrder,placementOrder,segmentBounds,splitRanges,cornerSplitRanges,printedWidth,straightSplitRanges,malformedRanges};if(typeof module==='object'&&module.exports)module.exports=api;else root.PogFloorplan=api;
 })(typeof globalThis==='object'?globalThis:this);

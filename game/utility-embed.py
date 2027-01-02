@@ -18,7 +18,7 @@ def upgrade_utility(html,root):
  one('const state={inline:null,planner:null,','const state={inline:null,planner:null,nextplanner:null,')
  one("for(const kind of ['inline','planner']){say('progress-text','Restoring", "for(const kind of ['inline','planner','nextplanner']){say('progress-text','Restoring")
  one("const indices=['inline','planner'].filter", "const indices=['inline','planner','nextplanner'].filter")
- one("function indexedCameraResult(results){return results.find(r=>Pog.lookup(r.rawValue,r.format,['inline','planner']", "function indexedCameraResult(results){return results.find(r=>Pog.lookup(r.rawValue,r.format,(placementShelfCapture?['inline','planner']:['inline','planner','nextplanner'])")
+ one("function indexedCameraResult(results){return results.find(r=>Pog.lookup(r.rawValue,r.format,['inline','planner']", "function indexedCameraResult(results){return results.find(r=>Pog.lookup(r.rawValue,r.format,(typeof placementShelfCapture!=='undefined'&&placementShelfCapture?['inline','planner']:['inline','planner','nextplanner'])")
  html=html.replace("(a.kind==='inline'?0:1)-(b.kind==='inline'?0:1)","['inline','planner','nextplanner'].indexOf(a.kind)-['inline','planner','nextplanner'].indexOf(b.kind)")
  one("for(const k of ['inline','planner']){const el=$(k+'-tab');el.textContent=(k==='inline'?'Inline':'Planner')+", "for(const k of ['inline','planner','nextplanner']){const el=$(k+'-tab');if(k==='nextplanner')el.hidden=!state.results.some(z=>z.kind===k);el.textContent=(k==='inline'?'Inline':k==='planner'?'Planner':'Upcoming')+")
  one("say('kind',h.kind.toUpperCase()+' · '+compactMonth", "say('kind',(h.kind==='nextplanner'?'ON UPCOMING PLANNER':h.kind.toUpperCase())+' · '+compactMonth")

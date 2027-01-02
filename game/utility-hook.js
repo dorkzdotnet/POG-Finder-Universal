@@ -12,6 +12,6 @@ $('utility-month').onclick=()=>utilityOpen('months');
 $('home-button').onclick=()=>{if(state.busy)return;state.results=[];state.selected=0;state.raw='';state.whole=false;exitFull();++state.renderSeq;if(renderTask)renderTask.cancel();emptyView('Scan a barcode','Scan a product, or choose a utility.');say('status','Ready to scan');ready()};
 $('nextplanner-tab').onclick=()=>pickKind('nextplanner');
 async function utilityRetireNext(files){
- if(files.nextplanner||!state.nextplanner?.remoteSha||state.planner?.remoteSha!==files.planner.sha256)return;
+ if(files.nextplanner||!state.nextplanner?.remoteSha||state.planner?.remoteSha!==files.planner.sha256||state.nextplanner.remoteSha!==files.planner.sha256)return;
  try{await localStore.removeKind('nextplanner');state.nextplanner=null;updateSources()}catch(e){notice('Upcoming planner not removed',String(e.message||e))}
 }

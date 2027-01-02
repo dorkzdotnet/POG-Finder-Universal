@@ -22,15 +22,49 @@ function catalog(rows){
  }
  return [...groups.values()].map(g=>({...g,pages:g.pages.sort((a,b)=>segNum(a.segment)-segNum(b.segment)||a.page-b.page)})).sort((a,b)=>a.code.localeCompare(b.code)||a.date.localeCompare(b.date)||a.dbkey.localeCompare(b.dbkey));
 }
+// POG PDFs contain alternate fixture sizes for other stores, often with
+// the same four-letter code and effective month. Only explicit dimensions
+// are used to disqualify a layout: never infer a nominal width from notch
+// count, because notches may be absent, or segments may be unequal.
+function planWidth(name){const m=String(name||'').match(/\b(\d+(?:\.\d+)?)\s*(?:ft|feet)\b/i);return m?Number(m[1]):null}
+function mapWidths(index,code){
+ const placements=(index?.placements||[]).filter(p=>p.code===code);
+ if(!placements.length)return [];
+ const widths=[];
+ for(const p of placements){
+  const text=String(p.text||'').split(/\bSegs?:/i)[0],m=text.match(/\b(\d+(?:\.\d+)?)\s*(?:ft\b|feet\b|[•′'])/i);
+  if(!m)return []; // no reliable width for every placement: don't exclude layouts
+  widths.push(Number(m[1]));
+ }
+ return [...new Set(widths)];
+}
+function layoutMatch(g,index){
+ const width=planWidth(g.name),widths=mapWidths(index,g.code);
+ return width!==null&&widths.length?(widths.includes(width)?'match':'mismatch'):'unknown';
+}
+function storeCatalog(groups,index){
+ if(!index)return groups;
+ const byCode=new Set(groups.filter(g=>layoutMatch(g,index)==='match').map(g=>[g.kind,g.code,g.date||g.month].join('|')));
+ // A lone different-size future POG might be an upcoming fixture resize:
+ // retain it in the list but don't paint an invented segment on today's map.
+ return groups.filter(g=>layoutMatch(g,index)!=='mismatch'||!byCode.has([g.kind,g.code,g.date||g.month].join('|')));
+}
+function selectionLabel(g){return g.code+' · '+g.name+' · '+type(g.kind)+' · '+(g.month||'Date unknown')+' · DBKey '+g.dbkey}
 function segments(g){const map=new Map();for(const d of g.pages){const key=d.segment||'Page '+d.page;if(!map.has(key))map.set(key,{segment:d.segment||key,pages:[]});map.get(key).pages.push(d)}return [...map.values()]}
 function monthly(groups,month){return groups.filter(g=>g.kind==='inline'&&g.date===month)}
 function status(record,day=localDay()){return record?.status==='completed'?'completed':record?.due_date&&record.due_date<day?'overdue':record?.status==='in_progress'?'in_progress':'not_started'}
 function statusText(s){return {completed:'Completed',overdue:'OVERDUE',in_progress:'In progress',not_started:'Not started'}[s]||'Not started'}
 function color(g,groups,records){const s=status(records?.get(g.key));return s==='completed'?'#4bf49a':s==='overdue'?'#ff435e':palette[Math.max(0,groups.indexOf(g))%palette.length]}
+function mapHighlights(groups,targets,records){
+ const byCode=new Map();
+ for(const g of groups){const ts=targets.filter(t=>t.g.id===g.id);if(!ts.length)continue;if(!byCode.has(g.code))byCode.set(g.code,{groups:[],rects:[]});const entry=byCode.get(g.code);entry.groups.push(g);entry.rects.push(...ts.map(t=>t.r));}
+ return [...byCode.values()].map((e,i)=>{const states=e.groups.map(g=>status(records?.get(g.key)));return {groups:e.groups,rects:mergeBounds(e.rects),color:states.includes('overdue')?'#ff435e':states.every(s=>s==='completed')?'#4bf49a':palette[i%palette.length]};});
+}
 function geometry(groups,index,locate=root.PogFloorplan?.locate){
  if(!index||!locate)return [];
  const out=[];
  for(const g of groups){
+  if(layoutMatch(g,index)==='mismatch')continue;
   for(const s of segments(g)){
    const d=s.pages[0],m=locate(index,d);if(!m||m.ambiguous||!m.r)continue;
    const exact=m.precise||m.estimated;out.push({g,s,r:m.r,aisle:m.aisle||null,estimated:!!m.estimated,exact:!!exact,old:!!m.outdated});
@@ -52,7 +86,7 @@ function mergeBounds(rects){
 function groupBounds(g,targets){return mergeBounds(targets.filter(t=>t.g.id===g.id).map(t=>t.r))}
 function aisles(g,targets){return [...new Set(targets.filter(t=>t.g.id===g.id&&t.aisle).map(t=>t.aisle))].sort((a,b)=>a-b)}
 function pointTargets(targets,x,y){const found=targets.filter(t=>x>=t.r[0]&&x<=t.r[2]&&y>=t.r[1]&&y<=t.r[3]);return found.sort((a,b)=>Number(b.exact)-Number(a.exact)||(a.r[2]-a.r[0])*(a.r[3]-a.r[1])-(b.r[2]-b.r[0])*(b.r[3]-b.r[1])||['inline','planner','nextplanner'].indexOf(a.g.kind)-['inline','planner','nextplanner'].indexOf(b.g.kind))}
-function mapLabel(g,targets){const ts=targets.filter(t=>t.g.id===g.id),a=aisles(g,targets);return ts.length?(a.length?'Aisle '+a.join(', '):'Aisle not numbered')+(ts.some(t=>t.old)?' · Last known map':''):'Not yet mapped'}
+function mapLabel(g,targets,index){if(layoutMatch(g,index)==='mismatch')return 'Layout size differs from floorplan';const ts=targets.filter(t=>t.g.id===g.id),a=aisles(g,targets);return ts.length?(a.length?'Aisle '+a.join(', '):'Aisle not numbered')+(ts.some(t=>t.old)?' · Last known map':''):'Not yet mapped'}
 const defaultRow={due_date:null,status:'not_started',completed_by:null,completed_at:null};
 async function list(month,api=root.PogPlacement.api){
  if(!/^\d{4}-\d{2}$/.test(month))throw Error('Invalid month');
@@ -66,6 +100,6 @@ async function save(g,field,value,old,api=root.PogPlacement.api){
  if(!Array.isArray(result)||result.length!==1)throw Error('Someone changed this POG. Refresh and try again.');
  return result[0];
 }
-const exports={monthKey,monthLabel,monthChoices,localDay,type,palette,catalog,segments,monthly,status,statusText,color,geometry,mergeBounds,groupBounds,aisles,pointTargets,mapLabel,defaultRow,list,save,rect};
+const exports={monthKey,monthLabel,monthChoices,localDay,type,palette,catalog,planWidth,mapWidths,layoutMatch,storeCatalog,selectionLabel,mapHighlights,segments,monthly,status,statusText,color,geometry,mergeBounds,groupBounds,aisles,pointTargets,mapLabel,defaultRow,list,save,rect};
 if(typeof module==='object'&&module.exports)module.exports=exports;else root.PogUtility=exports;
 })(globalThis);

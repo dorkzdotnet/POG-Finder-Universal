@@ -7,3 +7,25 @@ assert.equal(U.status({status:'not_started',due_date:'2026-12-31'},'2027-01-01')
 assert.equal(U.status({status:'completed',due_date:'2026-12-31'},'2027-01-01'),'completed');
 assert.deepEqual(U.mergeBounds([[0,0,4,4],[4,0,8,4],[12,0,16,4]]),[[0,0,8,4],[12,0,16,4]]);
 console.log('Utility catalogue, month rollover, status and disconnected map geometry: PASS');
+// February limited release: five-bay 20-ft and six-bay 24-ft variants.
+// Only the three changed segments should be highlighted on the 20-ft map.
+const F=require('./floorplan-core.js'),fixture={storeId:'1518',date:'2026-12-27',placements:[{code:'CFRN',text:'CFRN - FURNITURE 20 ft',r:[0,0,100,8],axis:0,segmentOrder:-1,boundaries:[0,20,40,60,80,100],aisle:21}]};
+const variant=(key,width,total,code='CFRN',n=3)=>Array.from({length:n},(_,i)=>({...h,kind:'inline',code,dbkey:key,month:'February 2027',pog:'FURNITURE '+width+'FT CAN/LOZIER/72H/19D',segment:(i+1)+' of '+total,page:i+1}));
+const cfrn=U.catalog([...variant('579310',20,5),...variant('579311',24,6)]);
+assert.equal(cfrn.length,2);
+const applicable=U.storeCatalog(cfrn,fixture);
+assert.deepEqual(applicable.map(g=>g.dbkey),['579310']);
+assert.deepEqual(U.groupBounds(applicable[0],U.geometry(applicable,fixture,F.locate)),[[40,0,100,8]]);
+assert.equal(U.geometry(cfrn,fixture,F.locate).length,3,'wrong-size variant cannot create map targets even if listed');
+const resize=U.storeCatalog([cfrn[1]],fixture);
+assert.equal(resize.length,1,'possible future resize is listed rather than hidden');
+assert.equal(U.geometry(resize,fixture,F.locate).length,0,'resize cannot be mapped against old fixture');
+assert.equal(U.mapLabel(resize[0],[],fixture),'Layout size differs from floorplan');
+const same=U.catalog([...variant('10',20,5),...variant('11',20,5)].map(x=>({...x,pog:x.pog+(x.dbkey==='10'?'/LEFT':'/RIGHT')})));
+assert.equal(U.storeCatalog(same,fixture).length,2,'same-size alternative layouts remain selectable');
+const highlights=U.mapHighlights(same,U.geometry(same,fixture,F.locate),new Map());
+assert.equal(highlights.length,1);assert.deepEqual(highlights[0].rects,[[40,0,100,8]]);
+assert.notEqual(U.selectionLabel(same[0]),U.selectionLabel(same[1]));
+assert.deepEqual(U.mapWidths({placements:[{code:'CLTR',text:'CLTR - LITTER 44 • (20 •) Segs: 4-6 of 6'},{code:'CLTR',text:'CLTR - LITTER 44 • (24 •) Segs: 1-3 of 6'}]},'CLTR'),[44]);
+assert.deepEqual(U.mapWidths({placements:[{code:'TEST',text:'TEST - NO WIDTH'}]},'TEST'),[]);
+console.log('Variant-specific store fixtures, exact limited-release coverage and combined same-size alternatives: PASS');

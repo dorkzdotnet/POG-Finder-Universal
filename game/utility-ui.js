@@ -6,7 +6,7 @@ const make=(tag,cls='',str='')=>{const n=document.createElement(tag);if(cls)n.cl
 const btn=(label,fn,cls='')=>{const b=make('button',cls,label);b.type='button';b.onclick=fn;return b};
 function mount(node,a){
  node.replaceChildren();const shell=make('div','ut'),head=make('div','ut-head'),title=make('h2'),close=btn('×',()=>{dispose();a.close()});close.setAttribute('aria-label','Close utility');head.append(title,close);const body=make('div','ut-grow'),note=make('div','ut-note');body.style.cssText='display:flex;flex-direction:column;min-height:0;gap:8px';shell.append(head,note,body);node.append(shell);
- const groups=U.catalog(a.descriptors),allTargets=U.geometry(groups,a.index);
+ const groups=U.storeCatalog(U.catalog(a.descriptors),a.index),allTargets=U.geometry(groups,a.index);
  const store=a.index?.storeId==='1518',records=new Map();
  let mode='months',month='',filter='all',sort='due',disposed=false,syncing=false,loaded=false,message='',renderId=0,timer=0,editing=false,viewCleanup=()=>{},redrawMap=null,mapReturn='home',flipped=!!a.flipped,selection=null,selectionOptions=[],showFull=false;
  const status=s=>note.textContent=s;
@@ -77,7 +77,7 @@ function mount(node,a){
   const rank={overdue:0,in_progress:1,not_started:2,completed:3};
   entries.sort((a,b)=>sort==='aisle'?(U.aisles(a,allTargets)[0]||999)-(U.aisles(b,allTargets)[0]||999):sort==='status'?rank[U.status(record(a))]-rank[U.status(record(b))]:(record(a).due_date||'9999').localeCompare(record(b).due_date||'9999'));
   if(!entries.length)list.append(make('p','ut-note','No '+(filter==='all'?'inline POGs dated this month.':'POGs in this filter.')));
-  for(const g of entries){const r=record(g),state=U.status(r),card=make('article','ut-card '+state),line=make('div','ut-row'),name=make('strong','ut-grow',g.code);line.append(name,make('small','',U.mapLabel(g,allTargets)));card.append(line,make('h3','',g.name),make('div','ut-state '+state,U.statusText(state)+(state==='overdue'?' · Past due '+r.due_date:'')),make('small','','Due: '+(r.due_date||'Not assigned')+(r.completed_by?' · Completed by '+r.completed_by+' · '+(r.completed_at?new Date(r.completed_at).toLocaleDateString():'') :'')));
+  for(const g of entries){const r=record(g),state=U.status(r),card=make('article','ut-card '+state),line=make('div','ut-row'),name=make('strong','ut-grow',g.code);line.append(name,make('small','',U.mapLabel(g,allTargets,a.index)));card.append(line,make('h3','',g.name),make('div','ut-state '+state,U.statusText(state)+(state==='overdue'?' · Past due '+r.due_date:'')),make('small','','Due: '+(r.due_date||'Not assigned')+(r.completed_by?' · Completed by '+r.completed_by+' · '+(r.completed_at?new Date(r.completed_at).toLocaleDateString():'') :'')));
    const row=make('div','ut-tools'),v=btn('View POG',()=>showDiagram(g,null,showList)),d=btn('Due date',()=>dueEdit(g)),c=btn(r.status==='completed'?'Edit status':'Complete / status',()=>complete(g));
    d.disabled=c.disabled=!loaded||!store||!g.key;row.append(v,d,c);card.append(row);list.append(card)
   }body.append(list);list.scrollTop=scroll;
@@ -102,14 +102,14 @@ function mount(node,a){
   const oldCleanup=viewCleanup;viewCleanup=()=>{oldCleanup();clearTimeout(hold)};
   const paint=()=>{if(!mapping||disposed||sequence!==renderId)return;const ctx=canvas.getContext('2d',{alpha:false});ctx.drawImage(base,0,0);ctx.fillStyle='rgba(8,11,22,.54)';ctx.fillRect(0,0,base.width,base.height);
    const pt=r=>[(r[0]-mapping.r[0])*mapping.scale,(r[1]-mapping.r[1])*mapping.scale,(r[2]-mapping.r[0])*mapping.scale,(r[3]-mapping.r[1])*mapping.scale];
-   if(monthly){for(const z of groupsOnMap){const col=U.color(z,groupsOnMap,records);for(const r of U.groupBounds(z,ts))neon(ctx,pt(r),col,base,false)}}
+   if(monthly){for(const z of U.mapHighlights(groupsOnMap,ts,records)){for(const r of z.rects)neon(ctx,pt(r),z.color,base,false)}}
    else{const seen=new Set();for(const t of ts){const r=pt(t.r),key=r.join(',');if(seen.has(key))continue;seen.add(key);ctx.strokeStyle=U.palette[groupsOnMap.indexOf(t.g)%U.palette.length]+'c0';ctx.lineWidth=Math.max(2,base.width*.0014);ctx.strokeRect(r[0],r[1],r[2]-r[0],r[3]-r[1])}}
-   if(selection){const col=monthly?U.color(selection.g,groupsOnMap,records):'#4bf7e1';const b=selection.s?[selection.r]:U.groupBounds(selection.g,ts);for(const r of b)neon(ctx,pt(r),col,base,true)}
+   if(selection){const col=monthly?(U.mapHighlights(groupsOnMap,ts,records).find(z=>z.groups.includes(selection.g))?.color||'#4bf7e1'):'#4bf7e1';const b=selection.s?[selection.r]:U.groupBounds(selection.g,ts);for(const r of b)neon(ctx,pt(r),col,base,true)}
   };
-  function choose(item){selection=item;confirm.disabled=!item;desc.textContent=item?item.g.code+' · '+(item.s?'Segment '+item.s.segment:'Entire POG')+' · '+U.type(item.g.kind)+' · '+(item.g.month||'Date unknown')+' · '+U.mapLabel(item.g,ts)+(item.estimated?' · Estimated segment':''):'Tap a segment · Hold to select the entire POG';paint()}
+  function choose(item){selection=item;confirm.disabled=!item;desc.textContent=item?item.g.code+' · '+(item.s?'Segment '+item.s.segment:'Entire POG')+' · '+item.g.name+' · '+U.type(item.g.kind)+' · '+(item.g.month||'Date unknown')+' · '+U.mapLabel(item.g,ts,a.index)+(item.estimated?' · Estimated segment':''):'Tap a segment · Hold to select the entire POG';paint()}
   function pick(e,whole){if(!mapping)return;const b=canvas.getBoundingClientRect();let x=(e.clientX-b.left)/b.width,y=(e.clientY-b.top)/b.height;if(flipped){x=1-x;y=1-y}x=mapping.r[0]+x*base.width/mapping.scale;y=mapping.r[1]+y*base.height/mapping.scale;
    const hits=U.pointTargets(ts,x,y),seen=new Set();selectionOptions=[];for(const t of hits){const sh=whole||monthly||!t.exact?null:t.s,k=t.g.id+'|'+(sh?.segment||'whole');if(seen.has(k))continue;seen.add(k);selectionOptions.push({...t,s:sh})}
-   select.replaceChildren();for(const [i,t] of selectionOptions.entries())select.append(new Option(t.g.code+' · '+U.type(t.g.kind)+' · '+(t.g.month||'Date unknown')+' · '+(t.s?t.s.segment:'Entire POG'),String(i)));select.hidden=selectionOptions.length<2;choose(selectionOptions[0]||null)
+   select.replaceChildren();for(const [i,t] of selectionOptions.entries())select.append(new Option(U.selectionLabel(t.g)+' · '+(t.s?t.s.segment:'Entire POG'),String(i)));select.hidden=selectionOptions.length<2;choose(selectionOptions[0]||null)
   }
   select.onchange=()=>choose(selectionOptions[+select.value]);
   host.addEventListener('contextmenu',e=>e.preventDefault());host.addEventListener('dblclick',()=>g.in());

@@ -167,6 +167,26 @@ async function save(g,field,value,old,api=root.PogPlacement.api){
  if(!Array.isArray(result)||result.length!==1)throw Error('Someone changed this POG. Refresh and try again.');
  return result[0];
 }
-const exports={monthKey,monthLabel,monthChoices,localDay,type,palette,catalog,planWidth,mapWidths,layoutMatch,storeCatalog,selectionLabel,mapHighlights,coverage,coverageLabel,fullBounds,exportPages,exportFilename,imagePdf,renderPdf,segments,monthly,status,statusText,color,geometry,mergeBounds,groupBounds,aisles,pointTargets,mapLabel,defaultRow,list,save,rect};
+// Use the scanner's exact-SKU validation and no-store relay on both platforms.
+let quoteBackoffUntil=0;
+async function quotePrice(sku,signal,{priceUrl,exactPrice,freshPriceResponse}){
+ const url=priceUrl(sku);if(!url||Date.now()<quoteBackoffUntil)return null;
+ const controller=new AbortController(),abort=()=>controller.abort();
+ if(signal?.aborted)return null;signal?.addEventListener('abort',abort,{once:true});
+ const timer=setTimeout(abort,10000);
+ try{
+  const res=await fetch(url,{credentials:'omit',signal:controller.signal,cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',headers:{Accept:'application/json'}});
+  if(controller.signal.aborted)return null;
+  if(!res.ok){
+   if(res.status===429||res.status===403){const now=Date.now(),retry=res.headers.get('retry-after'),indicated=retry==null?NaN:/^\d+$/.test(retry)?now+Number(retry)*1000:Date.parse(retry);
+    quoteBackoffUntil=Math.max(now+(res.status===429?60000:300000),Number.isFinite(indicated)?indicated:0)}
+   return null;
+  }
+  if(!freshPriceResponse(res))return null;
+  const text=await res.text();if(controller.signal.aborted||text.length>1000000)return null;
+  return exactPrice(JSON.parse(text),sku);
+ }catch(e){return null}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
+}
+const exports={quotePrice,monthKey,monthLabel,monthChoices,localDay,type,palette,catalog,planWidth,mapWidths,layoutMatch,storeCatalog,selectionLabel,mapHighlights,coverage,coverageLabel,fullBounds,exportPages,exportFilename,imagePdf,renderPdf,segments,monthly,status,statusText,color,geometry,mergeBounds,groupBounds,aisles,pointTargets,mapLabel,defaultRow,list,save,rect};
 if(typeof module==='object'&&module.exports)module.exports=exports;else root.PogUtility=exports;
 })(globalThis);

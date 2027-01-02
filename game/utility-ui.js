@@ -15,7 +15,7 @@ function mount(node,a){
  function onOnline(){if(month)void refresh()}
  function onVisible(){if(!document.hidden&&month)void refresh()}
  root.addEventListener('online',onOnline);document.addEventListener('visibilitychange',onVisible);
- function screen(name,heading){cleanup();mode=name;title.textContent=heading;body.replaceChildren();status('');}
+ function screen(name,heading){cleanup();shell.classList.remove('ut-expanded');mode=name;title.textContent=heading;body.replaceChildren();status('');}
  const monthGroups=()=>U.monthly(groups,month);
  const chosenGroups=()=>monthGroups().filter(g=>filter==='all'||(filter==='completed')===(U.status(records.get(g.key))==='completed'));
  function record(g){return records.get(g.key)||U.defaultRow}
@@ -137,8 +137,24 @@ function mount(node,a){
   screen('diagram',group.code+' · '+U.type(group.kind));status(group.name+' · '+(group.month||'Date not listed')+(U.coverageLabel(group)?' · '+U.coverageLabel(group):''));
   const desc=make('div','ut-note ut-diagram-description'),host=make('div','ut-view'),canvas=make('canvas'),base=make('canvas');host.append(canvas);
   const product=make('div','ut-product unselected'),productName=make('strong','','No item selected'),productMeta=make('small','','Tap a product to see its details.'),productChoices=make('select'),clearProduct=btn('×',()=>selectProduct(null));clearProduct.setAttribute('aria-label','Clear selected product');productChoices.setAttribute('aria-label','Choose product at this location');productChoices.hidden=true;
-  const info=make('div','ut-product-info');info.setAttribute('role','status');info.append(productName,productMeta,productChoices);product.append(info,clearProduct);clearProduct.disabled=true;clearProduct.style.visibility='hidden';body.append(desc,host,product);
-  let mapping=null,items=[],picked=null,mark=null,frame=0,lastFrame=0,choices=[],ready=false;
+  const info=make('div','ut-product-info');info.setAttribute('role','status');info.append(productName,productMeta,productChoices);
+  const productTop=make('div','ut-product-top'),priceRow=make('div','ut-price-row'),price=btn('Checking…',()=>{if(picked)void priceFor(picked)}),website=make('a','ut-website','View on PetSmart.ca ↗');
+  price.classList.add('ut-price');price.setAttribute('aria-live','polite');price.hidden=true;website.target='_blank';website.rel='noopener noreferrer';website.hidden=true;
+  website.onclick=e=>{if(a.openProduct){e.preventDefault();if(picked&&/^\d{7}$/.test(picked.sku))a.openProduct(picked.sku)}};
+  productTop.append(info,clearProduct);priceRow.append(price,website);product.append(productTop,priceRow);clearProduct.disabled=true;clearProduct.style.visibility='hidden';body.append(desc,host,product);
+  let mapping=null,items=[],picked=null,mark=null,frame=0,lastFrame=0,choices=[],ready=false,priceController=null,priceGeneration=0;
+  function abortPrice(){++priceGeneration;priceController?.abort();priceController=null;price.hidden=true;price.textContent='';price.title=''}
+  async function priceFor(h){
+   abortPrice();const sku=String(h?.sku||'');
+   website.hidden=!/^\d{7}$/.test(sku);if(website.hidden)website.removeAttribute('href');else website.href='https://www.petsmart.ca/'+sku+'.html';
+   if(website.hidden||!a.quotePrice||a.priceEnabled===false)return;
+   const generation=priceGeneration,controller=new AbortController();priceController=controller;price.hidden=false;price.textContent='Checking…';price.title='Checking current online CAD price';
+   let result;try{result=await a.quotePrice(sku,controller.signal)}catch{}
+   if(generation!==priceGeneration||disposed||mode!=='diagram'||picked!==h)return;
+   priceController=null;
+   if(result){const money=n=>new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD'}).format(n);price.textContent=money(result.current)+(result.onSale?' · Sale CAD':' · Online CAD');price.title='Online price'+(result.onSale?' · Regular '+money(result.original):'')+' · Tap to refresh'}
+   else{price.textContent='Price unavailable';price.title='Tap to retry online price'}
+  }
   const P=PogPlacementPicker;
   function label(d,n){return (d.segment?'Segment '+d.segment:'PDF page '+d.page)+' · '+(n+1)+' of '+pages.length+' diagram pages'}
   function draw(ms=performance.now()){
@@ -154,7 +170,7 @@ function mount(node,a){
    if(h){productName.textContent=h.name||'Indexed product';productMeta.textContent='Location '+h.location+' · SKU '+h.sku+' · UPC '+h.upc;
     if(options.length>1){for(const [j,o] of options.entries())productChoices.append(new Option(o.h.name+' · SKU '+o.h.sku,String(j)));productChoices.value=String(Math.max(0,options.findIndex(o=>o.h===h)))}
    }else{productName.textContent='No item selected';productMeta.textContent='Tap a product to see its details.'}
-   productChoices.hidden=options.length<2;info.scrollTop=0;draw();if(mark&&!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches)frame=requestAnimationFrame(animate)
+   productChoices.hidden=options.length<2;info.scrollTop=0;void priceFor(h);draw();if(mark&&!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches)frame=requestAnimationFrame(animate)
   }
   productChoices.onchange=()=>{const o=choices[+productChoices.value];if(o)selectProduct(o.h,o.mark,choices)};
   function hitProduct(e){
@@ -171,8 +187,19 @@ function mount(node,a){
   const {g,tools}=viewTools(host,canvas),prev=btn('‹',()=>open(i-1)),next=btn('›',()=>open(i+1)),pageBtn=btn('Page',()=>{whole=!whole;open(i)}),nav=make('div','ut-tools'),choose=make('select');choose.setAttribute('aria-label','Choose segment');
   for(const [j,d] of pages.entries())choose.append(new Option((d.segment?'Segment '+d.segment:'Page '+d.page)+' · PDF p. '+d.page,String(j)));
   choose.onchange=()=>open(+choose.value);nav.append(prev,choose,next);tools.append(pageBtn);
+  const expand=btn('⛶',()=>toggleExpanded());expand.className='ut-expand';expand.setAttribute('aria-label','Expand diagram');expand.title='Double-tap diagram to expand';
+  const exitExpand=btn('Exit fullscreen',()=>toggleExpanded(false),'ut-exit-expand');exitExpand.hidden=true;
+  head.insertBefore(expand,close);head.insertBefore(exitExpand,close);
+  function toggleExpanded(force){
+   cancelTap();const on=force??!shell.classList.contains('ut-expanded');if(on===shell.classList.contains('ut-expanded'))return;
+   shell.classList.toggle('ut-expanded',on);expand.hidden=on;exitExpand.hidden=!on;close.hidden=on;
+   // Keep the selected item and the current camera; only the viewport changes.
+   g.refit();
+  }
+  nav.classList.add('ut-diagram-nav');tools.classList.add('ut-diagram-tools');
+
   const scope=segment?'segment':'POG',downloads=U.exportPages(group,segment),filename=U.exportFilename(group,segment),downloadStatus=make('div','ut-note'),actions=make('div','ut-tools');
-  downloadStatus.hidden=true;downloadStatus.setAttribute('role','status');
+  downloadStatus.classList.add('ut-diagram-download-status');actions.classList.add('ut-diagram-actions');downloadStatus.hidden=true;downloadStatus.setAttribute('role','status');
   let exportActive=true,exportDoc=null,exportUrl=null,exporting=false;
   function saveLocal(){const link=make('a');link.href=exportUrl;link.download=filename;document.body.append(link);link.click();link.remove()}
   const download=btn('Download '+scope+' PDF',async()=>{
@@ -190,14 +217,23 @@ function mount(node,a){
    finally{if(exportDoc){const doc=exportDoc;exportDoc=null;try{await doc.destroy()}catch{}}exporting=false;if(exportActive)download.disabled=false}
   },'ut-primary');
   download.disabled=!downloads.length;actions.append(btn('Back',back),download);body.append(nav,tools,downloadStatus,actions);
-  const cleanup=viewCleanup;viewCleanup=()=>{cleanup();stopMotion();base.width=base.height=1;++task;exportActive=false;if(currentDoc){void currentDoc.destroy().catch(()=>{});currentDoc=null}if(exportDoc){void exportDoc.destroy().catch(()=>{});exportDoc=null}if(exportUrl){const url=exportUrl;setTimeout(()=>URL.revokeObjectURL(url),60000);exportUrl=null}};
+  const cleanup=viewCleanup;viewCleanup=()=>{cleanup();stopMotion();abortPrice();cancelTap();expand.remove();exitExpand.remove();close.hidden=false;shell.classList.remove('ut-expanded');base.width=base.height=1;++task;exportActive=false;if(currentDoc){void currentDoc.destroy().catch(()=>{});currentDoc=null}if(exportDoc){void exportDoc.destroy().catch(()=>{});exportDoc=null}if(exportUrl){const url=exportUrl;setTimeout(()=>URL.revokeObjectURL(url),60000);exportUrl=null}};
   // A tap is distinct from panning, pinching or swiping to another page.
-  let down=null;host.addEventListener('pointerdown',e=>{if(down){down.cancel=true;return}const b=canvas.getBoundingClientRect();down={x:e.clientX,y:e.clientY,id:e.pointerId,cancel:false,swipe:b.width<=host.clientWidth+3&&b.height<=host.clientHeight+3}});
-  host.addEventListener('pointermove',e=>{if(down?.id===e.pointerId&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>10)down.moved=true});
-  host.addEventListener('pointerup',e=>{if(down?.id!==e.pointerId)return;const d=down;down=null;if(d.cancel)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;if(d.swipe&&Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.4)open(i+(dx<0?1:-1));else if(!d.moved&&Math.hypot(dx,dy)<=10)hitProduct(e)});
+  let down=null,pendingTap=null,tapTimer=0;
+  function cancelTap(){clearTimeout(tapTimer);tapTimer=0;pendingTap=null}
+  function tap(e){
+   const point={clientX:e.clientX,clientY:e.clientY,time:performance.now()};
+   if(pendingTap&&point.time-pendingTap.time<=320&&Math.hypot(point.clientX-pendingTap.clientX,point.clientY-pendingTap.clientY)<=26){cancelTap();toggleExpanded();return}
+   if(pendingTap){const old=pendingTap;cancelTap();hitProduct(old)}
+   pendingTap=point;tapTimer=setTimeout(()=>{const p=pendingTap;cancelTap();if(p)hitProduct(p)},320);
+  }
+  host.addEventListener('pointerdown',e=>{if(down){down.cancel=true;cancelTap();return}const b=canvas.getBoundingClientRect();down={x:e.clientX,y:e.clientY,id:e.pointerId,cancel:false,swipe:b.width<=host.clientWidth+3&&b.height<=host.clientHeight+3}});
+  host.addEventListener('pointermove',e=>{if(down?.id===e.pointerId&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>10){down.moved=true;cancelTap()}});
+  host.addEventListener('pointerup',e=>{if(down?.id!==e.pointerId)return;const d=down;down=null;if(d.cancel)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;if(d.swipe&&Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.4){cancelTap();open(i+(dx<0?1:-1))}else if(!d.moved&&Math.hypot(dx,dy)<=10)tap(e)});
+  host.addEventListener('wheel',cancelTap);
   for(const event of ['pointercancel','lostpointercapture'])host.addEventListener(event,e=>{if(down?.id===e.pointerId)down=null});
   async function open(n){
-   if(n<0||n>=pages.length||disposed)return;i=n;const token=++task,d=pages[n];ready=false;selectProduct(null);items=[];mapping=null;
+   if(n<0||n>=pages.length||disposed)return;cancelTap();i=n;const token=++task,d=pages[n];ready=false;selectProduct(null);items=[];mapping=null;
    prev.disabled=n===0;next.disabled=n===pages.length-1;choose.value=String(n);pageBtn.textContent=whole?'Diagram':'Page';desc.textContent=label(d,n)+' · Loading…';
    if(currentDoc){void currentDoc.destroy().catch(()=>{});currentDoc=null}
    let doc,temp=make('canvas'),comparison=make('canvas');
@@ -222,7 +258,7 @@ function mount(node,a){
      }
      if(!active())return;
      items=C.uniqueAnchors(C.completeLocationAnchors(C.restoreStackedLocations(rows,diagram.stacks)));
-     ready=true;desc.textContent=label(d,n)+(items.length?' · Tap a product or location number':' · No indexed item locations on this page');
+     ready=true;desc.textContent=label(d,n)+(items.length?' · Tap a product or location number · Double-tap to expand':' · No indexed item locations on this page');
     }catch(e){if(active()){ready=true;desc.textContent=label(d,n)+' · Item locations unavailable'}}
    }catch(e){if(active())desc.textContent='Unable to open diagram. Reimport the matching PDF.'}
    finally{temp.width=temp.height=comparison.width=comparison.height=1;if(doc&&currentDoc===doc){currentDoc=null;try{await doc.destroy()}catch{}}}

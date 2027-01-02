@@ -68,12 +68,42 @@ function build(g,profile=null){
  }
  const placements=[];
  function selectRect(p){for(let i=candidates.length-1;i>=0;i--){const q=candidates[i];if(q.r[1]<edge&&inside(q.r,p,.35))return q.r;}return null;}
+ // Compact fixtures sometimes wrap a four-character code onto two lines
+ // (e.g. MD / A1 or DMP / 2). Reassemble only isolated, horizontally
+ // printed fragments owned by the SAME vector rectangle. Never join across
+ // nearby fixtures, merge descriptions, or override an intact code.
+ const owned=new Map();
  for(const l of labels){
+  if(l.mid[1]>=edge||Math.abs(l.u[0])<.9||markerPattern.test(l.text))continue;
+  const r=selectRect(l.mid);if(!r)continue;
+  const ls=owned.get(r)||[];ls.push(l);owned.set(r,ls);
+ }
+ function wrappedCode(parts){
+  const m=parts.join(' ').match(/^([A-Z]{1,3})\s+([A-Z0-9]{1,3})$/);
+  if(!m)return null;const code=m[1]+m[2];
+  return /^[A-Z][A-Z0-9]{2}\d$/.test(code)?code:null;
+ }
+ const wrapped=[];
+ for(const [r,ls] of owned){
+  let code=null;
+  if(ls.length===1)code=wrappedCode([ls[0].text]);
+  else if(ls.length===2){
+   const [a,b]=[...ls].sort((x,y)=>x.mid[1]-y.mid[1]);
+   const size=Math.max(a.size,b.size),dy=b.mid[1]-a.mid[1];
+   // Same font scale, separate stacked baselines, and horizontally overlapping
+   // text. A nearby unrelated line or side-by-side label cannot form a code.
+   const overlap=Math.min(a.r[2],b.r[2])-Math.max(a.r[0],b.r[0]);
+   if(size>0&&Math.min(a.size,b.size)>=size*.7&&dy>=size*.45&&dy<=size*2.1&&overlap>0)
+    code=wrappedCode([a.text,b.text]);
+  }
+  if(code)wrapped.push({text:code,mid:center(r),start:center(r),u:[1,0],len:0,targetRect:r});
+ }
+ for(const l of [...labels,...wrapped]){
   if(l.mid[1]>=edge||markerPattern.test(l.text)||!codePattern.test(l.text))continue;
   const matches=[...l.text.matchAll(/(?:^|\s)([A-Z][A-Z0-9]{3,5})(?=\s+(?:\d|[-–])|$)/g)].filter(m=>m.index===0||/\d\s*(?:ft|•)\s*$/i.test(l.text.slice(0,m.index)));
   if(!matches.length)matches.push(l.text.match(codePattern));
   for(const m of matches){const code=m[1];if(/^(?:OOPS|SALON|CART|SIGN|BOPIS|STAN|RECEIV|SECURI)$/.test(code))continue;const offset=m.index+(m[0].length-m[1].length),f=(offset+code.length*.46)/l.text.length;
-   const p=[l.start[0]+l.u[0]*l.len*f,l.start[1]+l.u[1]*l.len*f],r=selectRect(p);
+   const p=[l.start[0]+l.u[0]*l.len*f,l.start[1]+l.u[1]*l.len*f],r=l.targetRect||selectRect(p);
    if(!r||r[2]-r[0]>width*.45||r[3]-r[1]>height*.45)continue;
    const same=placements.find(z=>intersection(z.r,r)/Math.min(area(z.r),area(r))>.9);if(same)continue;
    // All lines in the printed POG rectangle (not neighbouring fixture text).
@@ -96,7 +126,7 @@ function build(g,profile=null){
  if(placements.length<5||markers.length<2)throw Error('No supported vector floorplan found. Use the original searchable floorplan PDF, not a screenshot.');
  const mapRects=placements.map(z=>z.r).concat(markers.map(z=>z.r)),pad=18*width/792;
  const crop=[clamp(Math.min(...mapRects.map(r=>r[0]))-pad,0,width),clamp(Math.min(...mapRects.map(r=>r[1]))-pad,0,height),clamp(Math.max(...mapRects.map(r=>r[2]))+pad,0,width),clamp(Math.max(...mapRects.map(r=>r[3]))+pad,0,height)];
- return {version:1,geometryRevision:2,date,storeId,width,height,crop,placements,markers:markers.filter(m=>m.aisle).sort((a,b)=>b.feet-a.feet).filter((m,i,a)=>a.findIndex(z=>z.id===m.id)===i)};
+ return {version:1,geometryRevision:3,date,storeId,width,height,crop,placements,markers:markers.filter(m=>m.aisle).sort((a,b)=>b.feet-a.feet).filter((m,i,a)=>a.findIndex(z=>z.id===m.id)===i)};
 }
 // For a viewer facing the shelf, segment 1 is always their leftmost segment.
 // On a map with y increasing down: standing BELOW a horizontal shelf starts

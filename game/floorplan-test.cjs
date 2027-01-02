@@ -8,6 +8,18 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
  const pdf=await import(pathToFileURL(path.join(tmp,'pdf.mjs')));pdf.GlobalWorkerOptions.workerSrc=pathToFileURL(path.join(tmp,'pdf.worker.mjs')).href;
  async function parse(moved,prof=profile){doc=await pdf.getDocument({data:new Uint8Array(makeFloorplan(moved)),verbosity:0}).promise;const p=await doc.getPage(1),t=await p.getTextContent(),ops=await p.getOperatorList(),v=p.getViewport({scale:1}),g=core.geometry(t.items,ops,pdf.OPS,v);try{return core.build(g,prof);}finally{await doc.destroy();doc=null;}}
  const ix=await parse(false);assert.equal(ix.storeId,'9999');assert.equal(ix.date,'2026-12-01');assert.equal(ix.markers.length,2);
+ assert.equal(ix.geometryRevision,3);
+ for(const code of ['MDA1','MDA2','MDA3','MDA4','MDA5','MDA6','DMP2']){
+  const m=core.locate(ix,{code,segment:'1 of 1'});assert.ok(m&&m.precise,code+' wrapped fixture must be recognized');
+ }
+ for(const code of ['MDA7','NOGO'])assert.equal(core.locate(ix,{code,segment:'1 of 1'}),null,'Do not merge unrelated labels');
+ const displayCodes=['MDA1','MDA2','MDA3','MDA4','MDA5','MDA6','DMP2'];
+ const targets=require('./placement-core.js').targets(ix,displayCodes.map((code,i)=>({code,kind:'inline',dbkey:'display-'+i,segment:'1 of 1',page:i+1,crop:{x0:1,y0:1,x1:2,y1:2}})),core);
+ assert.equal(targets.length,displayCodes.length,'Wrapped fixtures must be selectable');
+ assert.equal(new Set(targets.map(t=>t.r.join(','))).size,displayCodes.length,'Each fixture needs its own tap target');
+ const U=require('./utility-core.js'),groups=U.catalog(displayCodes.map((code,i)=>({code,kind:'inline',dbkey:'display-'+i,pog:'DISPLAY',month:'December 2026',segment:'1 of 1',page:i+1,crop:[1,1,2,2]})));
+ assert.equal(U.geometry(U.storeCatalog(groups,ix),ix,core.locate).length,displayCodes.length,'Utility floorplan must include all compact fixtures');
+ console.log('Wrapped display fixture labels, isolated adjacent fixtures and map selection: PASS');
  const first=core.locate(ix,{code:'TEST',segment:'1 of 4',month:'December 2026'}),second=core.locate(ix,{code:'TEST',segment:'4 of 4',month:'January 2027'});
  // First label is below its row; second is above. Opposite shelf faces,
  // not the arrow direction, determine the highlighted coordinates.
@@ -134,6 +146,10 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
    const p=await doc.getPage(1),t=await p.getTextContent(),ops=await p.getOperatorList(),v=p.getViewport({scale:1});
    const actual=core.build(core.geometry(t.items,ops,pdf.OPS,v),JSON.parse(fs.readFileSync(process.argv[3],'utf8')));
    if(actual.storeId==='1518'&&actual.date==='2026-12-27'){
+    for(const code of ['MDA1','MDA2','MDA3','MDA4','MDA5','MDA6']){
+     const m=core.locate(actual,{code,segment:'1 of 1'});assert.ok(m&&m.precise,code+' must be locatable on the release floorplan');
+    }
+    console.log('Real release regression: MDA1–MDA6 are recognized in separate display fixture rectangles.');
     for(const [code,aisle,segment,slot,total] of [['DTPL',5,'7 of 8',6,8],['CG3Z',16,'1 of 4',0,4]]){
      // Also verify a simulated old on-device map with no stored segmentOrder.
      const legacy={...actual,placements:actual.placements.map(({segmentOrder,...z})=>z)};

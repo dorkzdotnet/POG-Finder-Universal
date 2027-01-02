@@ -1,0 +1,71 @@
+/* Store 1518 reset planning: shared pure catalogue / geometry / date rules. */
+(function(root){
+'use strict';
+const months=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const monthKey=s=>{const m=String(s||'').trim().match(/^([A-Za-z]+)\s+(\d{4})$/);if(!m)return '';const n=months.findIndex(v=>v.toLowerCase()===m[1].toLowerCase()||v.slice(0,3).toLowerCase()===m[1].toLowerCase());return n<0?'':m[2]+'-'+String(n+1).padStart(2,'0')};
+const monthLabel=k=>months[+k.slice(5,7)-1]+' '+k.slice(0,4);
+const monthChoices=(now=new Date())=>[0,1].map(i=>{const d=new Date(now.getFullYear(),now.getMonth()+i,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')});
+const localDay=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const rect=b=>Array.isArray(b)?b:[b?.x0,b?.y0,b?.x1,b?.y1];
+const segNum=s=>parseInt(s)||1;
+const type=k=>k==='nextplanner'?'Upcoming planner':k==='planner'?'Planner':'Inline';
+const palette=['#33eaff','#f79aff','#fff16d','#75a7ff','#ff9e5b','#b7f96b','#d69bff','#ff72ba','#4efcdd','#fbd069','#8edbff','#dfb6ff'];
+function catalog(rows){
+ const groups=new Map(),seen=new Set();
+ for(const h of rows||[]){
+  if(!['inline','planner','nextplanner'].includes(h.kind)||!h.code||!h.dbkey||!h.crop||!Number.isInteger(h.page)||h.page<1)continue;
+  const box=rect(h.crop);if(box.some(v=>!Number.isFinite(v))||box[2]<=box[0]||box[3]<=box[1])continue;
+  const date=monthKey(h.month),id=[h.kind,h.code,h.dbkey,date||h.month||''].join('|');
+  if(!groups.has(id))groups.set(id,{id,kind:h.kind,code:h.code,dbkey:String(h.dbkey),name:h.pog||h.name||h.code,date,month:h.month||'',key:h.kind==='inline'&&date&&/^[A-Z0-9]{4}$/.test(h.code)&&/^\d{1,20}$/.test(h.dbkey)?h.code+':'+h.dbkey+':'+date:null,pages:[]});
+  const g=groups.get(id),d={kind:h.kind,code:h.code,dbkey:String(h.dbkey),segment:h.segment||'',page:h.page,month:h.month||'',crop:box};
+  const k=[id,d.segment,d.page,box.join(',')].join('|');if(!seen.has(k)){seen.add(k);g.pages.push(d)}
+ }
+ return [...groups.values()].map(g=>({...g,pages:g.pages.sort((a,b)=>segNum(a.segment)-segNum(b.segment)||a.page-b.page)})).sort((a,b)=>a.code.localeCompare(b.code)||a.date.localeCompare(b.date)||a.dbkey.localeCompare(b.dbkey));
+}
+function segments(g){const map=new Map();for(const d of g.pages){const key=d.segment||'Page '+d.page;if(!map.has(key))map.set(key,{segment:d.segment||key,pages:[]});map.get(key).pages.push(d)}return [...map.values()]}
+function monthly(groups,month){return groups.filter(g=>g.kind==='inline'&&g.date===month)}
+function status(record,day=localDay()){return record?.status==='completed'?'completed':record?.due_date&&record.due_date<day?'overdue':record?.status==='in_progress'?'in_progress':'not_started'}
+function statusText(s){return {completed:'Completed',overdue:'OVERDUE',in_progress:'In progress',not_started:'Not started'}[s]||'Not started'}
+function color(g,groups,records){const s=status(records?.get(g.key));return s==='completed'?'#4bf49a':s==='overdue'?'#ff435e':palette[Math.max(0,groups.indexOf(g))%palette.length]}
+function geometry(groups,index,locate=root.PogFloorplan?.locate){
+ if(!index||!locate)return [];
+ const out=[];
+ for(const g of groups){
+  for(const s of segments(g)){
+   const d=s.pages[0],m=locate(index,d);if(!m||m.ambiguous||!m.r)continue;
+   const exact=m.precise||m.estimated;out.push({g,s,r:m.r,aisle:m.aisle||null,estimated:!!m.estimated,exact:!!exact,old:!!m.outdated});
+  }
+ }
+ return out;
+}
+// Merge only edge-touching, collinear rectangles. Never span a gap or join
+// across the aisle to a disconnected fixture.
+function mergeBounds(rects){
+ let a=rects.map(r=>r.slice()),change=true;
+ while(change){change=false;outer:for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++){
+  const x=a[i],y=a[j],same=(v,w)=>Math.abs(v-w)<=.5,join=(l,r,L,R)=>Math.min(r,R)>=Math.max(l,L)-.5;
+  if(same(x[1],y[1])&&same(x[3],y[3])&&join(x[0],x[2],y[0],y[2])||same(x[0],y[0])&&same(x[2],y[2])&&join(x[1],x[3],y[1],y[3])){
+   a[i]=[Math.min(x[0],y[0]),Math.min(x[1],y[1]),Math.max(x[2],y[2]),Math.max(x[3],y[3])];a.splice(j,1);change=true;break outer
+  }
+ }}return a;
+}
+function groupBounds(g,targets){return mergeBounds(targets.filter(t=>t.g.id===g.id).map(t=>t.r))}
+function aisles(g,targets){return [...new Set(targets.filter(t=>t.g.id===g.id&&t.aisle).map(t=>t.aisle))].sort((a,b)=>a-b)}
+function pointTargets(targets,x,y){const found=targets.filter(t=>x>=t.r[0]&&x<=t.r[2]&&y>=t.r[1]&&y<=t.r[3]);return found.sort((a,b)=>Number(b.exact)-Number(a.exact)||(a.r[2]-a.r[0])*(a.r[3]-a.r[1])-(b.r[2]-b.r[0])*(b.r[3]-b.r[1])||['inline','planner','nextplanner'].indexOf(a.g.kind)-['inline','planner','nextplanner'].indexOf(b.g.kind))}
+function mapLabel(g,targets){const ts=targets.filter(t=>t.g.id===g.id),a=aisles(g,targets);return ts.length?(a.length?'Aisle '+a.join(', '):'Aisle not numbered')+(ts.some(t=>t.old)?' · Last known map':''):'Not yet mapped'}
+const defaultRow={due_date:null,status:'not_started',completed_by:null,completed_at:null};
+async function list(month,api=root.PogPlacement.api){
+ if(!/^\d{4}-\d{2}$/.test(month))throw Error('Invalid month');
+ const rows=[];for(let offset=0;offset<5000;offset+=300){const r=await api(root.PogPlacement.BASE+'/rest/v1/pog_reset_schedule?store_id=eq.1518&revision_key=like.*:'+month+'&select=*&order=revision_key&limit=300&offset='+offset);if(!Array.isArray(r))throw Error('Invalid reset schedule');rows.push(...r);if(r.length<300)return new Map(rows.map(v=>[v.revision_key,v]))}throw Error('Schedule too large');
+}
+async function save(g,field,value,old,api=root.PogPlacement.api){
+ if(!g.key)throw Error('POG revision unavailable');const r=old||defaultRow;
+ const due=field==='due';
+ const body=due?{p_key:g.key,p_due:value||null,p_expected:r.due_date||null}:{p_key:g.key,p_status:value.status,p_name:value.name||null,p_expected_status:r.status,p_expected_name:r.completed_by||null};
+ const result=await api(root.PogPlacement.BASE+'/rest/v1/rpc/pog_reset_'+(due?'due':'status'),{method:'POST',body:JSON.stringify(body)});
+ if(!Array.isArray(result)||result.length!==1)throw Error('Someone changed this POG. Refresh and try again.');
+ return result[0];
+}
+const exports={monthKey,monthLabel,monthChoices,localDay,type,palette,catalog,segments,monthly,status,statusText,color,geometry,mergeBounds,groupBounds,aisles,pointTargets,mapLabel,defaultRow,list,save,rect};
+if(typeof module==='object'&&module.exports)module.exports=exports;else root.PogUtility=exports;
+})(globalThis);

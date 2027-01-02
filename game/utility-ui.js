@@ -1,0 +1,144 @@
+/* Shared native/Web utility. All POG and floorplan imagery remains device-local. */
+(function(root){
+'use strict';
+const U=PogUtility,C=PogPlacement;
+const make=(tag,cls='',str='')=>{const n=document.createElement(tag);if(cls)n.className=cls;if(str)n.textContent=str;return n};
+const btn=(label,fn,cls='')=>{const b=make('button',cls,label);b.type='button';b.onclick=fn;return b};
+function mount(node,a){
+ node.replaceChildren();const shell=make('div','ut'),head=make('div','ut-head'),title=make('h2'),close=btn('×',()=>{dispose();a.close()});close.setAttribute('aria-label','Close utility');head.append(title,close);const body=make('div','ut-grow'),note=make('div','ut-note');body.style.cssText='display:flex;flex-direction:column;min-height:0;gap:8px';shell.append(head,note,body);node.append(shell);
+ const groups=U.catalog(a.descriptors),allTargets=U.geometry(groups,a.index);
+ const store=a.index?.storeId==='1518',records=new Map();
+ let mode='months',month='',filter='all',sort='due',disposed=false,syncing=false,loaded=false,message='',renderId=0,timer=0,editing=false,viewCleanup=()=>{},redrawMap=null,mapReturn='home',flipped=!!a.flipped,selection=null,selectionOptions=[],showFull=false;
+ const status=s=>note.textContent=s;
+ function cleanup(){viewCleanup();viewCleanup=()=>{};redrawMap=null;++renderId}
+ function dispose(){if(disposed)return;disposed=true;cleanup();clearInterval(timer);root.removeEventListener('online',onOnline);document.removeEventListener('visibilitychange',onVisible)}
+ function onOnline(){if(month)void refresh()}
+ function onVisible(){if(!document.hidden&&month)void refresh()}
+ root.addEventListener('online',onOnline);document.addEventListener('visibilitychange',onVisible);
+ function screen(name,heading){cleanup();mode=name;title.textContent=heading;body.replaceChildren();status('');}
+ const monthGroups=()=>U.monthly(groups,month);
+ const chosenGroups=()=>monthGroups().filter(g=>filter==='all'||(filter==='completed')===(U.status(records.get(g.key))==='completed'));
+ function record(g){return records.get(g.key)||U.defaultRow}
+ function showMonths(){
+  month='';loaded=false;records.clear();screen('months','Recent & upcoming POGs');
+  if(!groups.some(g=>g.kind==='inline')){status('Import the inline PDF to browse dated POGs.');return}
+  status('Inline planograms only');
+  for(const [i,k] of U.monthChoices().entries()){const count=U.monthly(groups,k).length,b=btn((i?'Upcoming month':'Current month')+' · '+U.monthLabel(k)+' · '+count+' POG'+(count===1?'':'s'),()=>{month=k;filter='all';sort='due';records.clear();loaded=false;message='Loading shared schedule…';showList();void refresh()},'ut-month');body.append(b)}
+ }
+ async function refresh(){
+  if(syncing||!month||disposed||!store||document.hidden)return;
+  const key=month;syncing=true;try{
+   const next=await U.list(key,a.api);if(disposed||month!==key)return;
+   const signature=JSON.stringify([...next]),old=JSON.stringify([...records]);records.clear();for(const [k,r] of next)records.set(k,r);
+   const changed=signature!==old||!loaded;loaded=true;message='Shared schedule · Updated '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+   if(!editing){if(mode==='list'&&changed)renderList();else if(mode==='map'&&redrawMap)redrawMap();if(mode==='list')status(message)}
+  }catch(e){if(month===key&&!disposed){loaded=false;message='Shared schedule unavailable. Reconnect to edit.';if(!editing&&mode==='list')renderList();if(mode==='list')status(message)}}
+  finally{syncing=false;if(!disposed&&month&&month!==key)void refresh()}
+ }
+ function popup(heading,paragraph,fields,action,onSave,warning=false){
+  if(editing)return;editing=true;const overlay=make('div','ut-overlay'),dialog=make('div','ut-dialog');dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');
+  const h=make('h2','',heading);if(!warning)h.style.color='#78e8d5';const p=make('p','',paragraph),response=make('small');response.setAttribute('role','status');dialog.append(h,p,...fields,response);
+  const row=make('div','ut-tools'),cancel=btn('Cancel',hide),confirm=btn(action,async()=>{confirm.disabled=cancel.disabled=true;response.textContent='Saving…';try{await onSave();hide();message='Saved for everyone.';if(mode==='list')renderList();else redrawMap?.();void refresh()}catch(e){response.textContent=e.message||'Could not save. Retry.';confirm.disabled=cancel.disabled=false;void refresh()}},warning?'ut-warn':'ut-primary');
+  function hide(){overlay.remove();editing=false;if(mode==='list')renderList();else redrawMap?.()}
+  row.append(cancel,confirm);dialog.append(row);overlay.append(dialog);shell.append(overlay);confirm.focus();
+ }
+ function dueEdit(g){
+  const old={...record(g)},input=make('input');input.type='date';input.min='2000-01-01';input.max='2100-12-31';input.value=old.due_date||'';input.setAttribute('aria-label','New due date');
+  const current=make('small','','Current due date: '+(old.due_date||'Not assigned')+' · Leave blank to clear.');
+  popup('WARNING','This updates the due date for EVERYONE\nOnly confirm if you are sure!',[make('strong','',g.code+' · '+g.name),current,input],'Confirm',async()=>{
+   if(input.value&&!input.validity.valid)throw Error('Choose a valid date.');if(input.value===(old.due_date||''))return;
+   const r=await U.save(g,'due',input.value,old,a.api);records.set(g.key,r)
+  },true)
+ }
+ function complete(g){
+  const old={...record(g)},sel=make('select');sel.setAttribute('aria-label','Completion status');for(const k of ['not_started','in_progress','completed'])sel.append(new Option(U.statusText(k),k));sel.value=old.status==='completed'?'completed':'completed';
+  const name=make('input');name.maxLength=48;name.placeholder='Your first name or initials';name.autocomplete='given-name';name.setAttribute('aria-label','Completed by');
+  try{name.value=old.completed_by||localStorage.getItem('pog.utility.display-name')||''}catch{}
+  const label=make('small','','Completion name is self-reported and visible to everyone using the app.');sel.onchange=()=>{name.hidden=label.hidden=sel.value!=='completed'};
+  popup('Update POG status',g.code+' · '+g.name+'\nThis status is shared with everyone.',[sel,name,label],'Confirm',async()=>{
+   const display=name.value.trim();if(sel.value==='completed'&&!display)throw Error('Enter your first name or initials.');
+   if(display.length>48||/[\x00-\x1f\x7f]/.test(display))throw Error('Enter a valid display name.');
+   const r=await U.save(g,'status',{status:sel.value,name:display},old,a.api);records.set(g.key,r);if(sel.value==='completed')try{localStorage.setItem('pog.utility.display-name',display)}catch{}
+  })
+ }
+ function showList(){screen('list',U.monthLabel(month));renderList()}
+ function renderList(){
+  if(disposed||mode!=='list'||editing)return;const scroll=body.querySelector('.ut-list')?.scrollTop||0;body.replaceChildren();
+  const all=monthGroups(),done=all.filter(g=>U.status(record(g))==='completed').length,ratio=all.length?Math.round(done*100/all.length):0;
+  status(!store?'Store 1518 floorplan is required to edit the shared schedule.':message||'Loading shared schedule…');
+  const line=make('div','ut-row');line.append(btn('‹ Months',showMonths),make('strong','ut-grow',done+' / '+all.length+' completed · '+ratio+'%'),btn('Refresh',()=>void refresh()));body.append(line);
+  const progress=make('div','ut-progress'),fill=make('div');fill.style.width=ratio+'%';progress.append(fill);body.append(progress);
+  const mapBtn=btn('View on floorplan',()=>{mapReturn='list';selection=null;showMap(true)},'ut-primary');mapBtn.disabled=!a.index||!a.mapDoc;body.append(mapBtn);
+  const ctl=make('div','ut-tools'),f=make('select'),s=make('select');f.setAttribute('aria-label','Filter status');s.setAttribute('aria-label','Sort POGs');
+  for(const [k,v] of [['all','All POGs'],['outstanding','Outstanding'],['completed','Completed']])f.append(new Option(v,k));
+  for(const [k,v] of [['due','Due date'],['aisle','Aisle'],['status','Status']])s.append(new Option('Sort: '+v,k));
+  f.value=filter;s.value=sort;f.onchange=()=>{filter=f.value;renderList()};s.onchange=()=>{sort=s.value;renderList()};ctl.append(f,s);body.append(ctl);
+  const list=make('div','ut-list'),entries=chosenGroups();
+  const rank={overdue:0,in_progress:1,not_started:2,completed:3};
+  entries.sort((a,b)=>sort==='aisle'?(U.aisles(a,allTargets)[0]||999)-(U.aisles(b,allTargets)[0]||999):sort==='status'?rank[U.status(record(a))]-rank[U.status(record(b))]:(record(a).due_date||'9999').localeCompare(record(b).due_date||'9999'));
+  if(!entries.length)list.append(make('p','ut-note','No '+(filter==='all'?'inline POGs dated this month.':'POGs in this filter.')));
+  for(const g of entries){const r=record(g),state=U.status(r),card=make('article','ut-card '+state),line=make('div','ut-row'),name=make('strong','ut-grow',g.code);line.append(name,make('small','',U.mapLabel(g,allTargets)));card.append(line,make('h3','',g.name),make('div','ut-state '+state,U.statusText(state)+(state==='overdue'?' · Past due '+r.due_date:'')),make('small','','Due: '+(r.due_date||'Not assigned')+(r.completed_by?' · Completed by '+r.completed_by+' · '+(r.completed_at?new Date(r.completed_at).toLocaleDateString():'') :'')));
+   const row=make('div','ut-tools'),v=btn('View POG',()=>showDiagram(g,null,showList)),d=btn('Due date',()=>dueEdit(g)),c=btn(r.status==='completed'?'Edit status':'Complete / status',()=>complete(g));
+   d.disabled=c.disabled=!loaded||!store||!g.key;row.append(v,d,c);card.append(row);list.append(card)
+  }body.append(list);list.scrollTop=scroll;
+ }
+ function neon(ctx,r,col,base,selected=false){
+  const [x,y,w,h]=[r[0],r[1],r[2]-r[0],r[3]-r[1]];if(w<=0||h<=0)return;
+  ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.drawImage(base,0,0);ctx.fillStyle=col+(selected?'48':'37');ctx.fillRect(x,y,w,h);ctx.restore();
+  const width=Math.max(2.6,Math.min(6,base.width*.0028));ctx.save();ctx.strokeStyle=col;ctx.shadowColor=col;ctx.shadowBlur=Math.max(7,Math.min(28,Math.min(w,h)*.54));ctx.lineWidth=width*(selected?2.6:1.5);ctx.strokeRect(x,y,w,h);ctx.shadowBlur=0;ctx.lineWidth=width;ctx.strokeRect(x,y,w,h);if(selected){ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(1,width*.32);ctx.strokeRect(x,y,w,h)}ctx.restore()
+ }
+ function viewTools(host,canvas,flipMap=false){
+  const g=PogFloorplanView.gestures(host,canvas,flipMap&&flipped),tools=make('div','ut-tools');
+  tools.append(btn('−',g.out),btn('Fit',g.reset),btn('+',g.in));
+  if(flipMap){const b=btn('Flip',()=>{flipped=g.flip();b.setAttribute('aria-pressed',String(flipped));a.onFlip?.(flipped)});b.setAttribute('aria-pressed',String(flipped));tools.append(b)}
+  const ro=new ResizeObserver(()=>g.reset());ro.observe(host);viewCleanup=()=>ro.disconnect();return {g,tools}
+ }
+ async function showMap(monthly=false){
+  screen('map',monthly?U.monthLabel(month)+' · Floorplan':'View floorplan');if(!a.index||!a.mapDoc){status('Download or import a floorplan first.');body.append(btn('Back',monthly?showList:()=>{dispose();a.close()}));return}
+  const sequence=renderId,groupsOnMap=monthly?chosenGroups():groups,ts=allTargets.filter(t=>groupsOnMap.includes(t.g));
+  const desc=make('div','ut-note'),select=make('select'),host=make('div','ut-view'),canvas=make('canvas'),base=make('canvas');host.append(canvas);select.hidden=true;select.setAttribute('aria-label','Choose POG revision');body.append(desc,select,host);
+  const {g,tools}=viewTools(host,canvas,true),back=btn('Back',monthly?showList:()=>{dispose();a.close()}),confirm=btn('Confirm',()=>{if(!selection)return;const {g,s}=selection;showDiagram(g,s,()=>showMap(monthly))},'ut-primary');confirm.disabled=true;body.append(tools);const actions=make('div','ut-tools');actions.append(back,confirm);body.append(actions);
+  let mapping,down=null,hold=0;
+  const oldCleanup=viewCleanup;viewCleanup=()=>{oldCleanup();clearTimeout(hold)};
+  const paint=()=>{if(!mapping||disposed||sequence!==renderId)return;const ctx=canvas.getContext('2d',{alpha:false});ctx.drawImage(base,0,0);ctx.fillStyle='rgba(8,11,22,.54)';ctx.fillRect(0,0,base.width,base.height);
+   const pt=r=>[(r[0]-mapping.r[0])*mapping.scale,(r[1]-mapping.r[1])*mapping.scale,(r[2]-mapping.r[0])*mapping.scale,(r[3]-mapping.r[1])*mapping.scale];
+   if(monthly){for(const z of groupsOnMap){const col=U.color(z,groupsOnMap,records);for(const r of U.groupBounds(z,ts))neon(ctx,pt(r),col,base,false)}}
+   else{const seen=new Set();for(const t of ts){const r=pt(t.r),key=r.join(',');if(seen.has(key))continue;seen.add(key);ctx.strokeStyle=U.palette[groupsOnMap.indexOf(t.g)%U.palette.length]+'c0';ctx.lineWidth=Math.max(2,base.width*.0014);ctx.strokeRect(r[0],r[1],r[2]-r[0],r[3]-r[1])}}
+   if(selection){const col=monthly?U.color(selection.g,groupsOnMap,records):'#4bf7e1';const b=selection.s?[selection.r]:U.groupBounds(selection.g,ts);for(const r of b)neon(ctx,pt(r),col,base,true)}
+  };
+  function choose(item){selection=item;confirm.disabled=!item;desc.textContent=item?item.g.code+' · '+(item.s?'Segment '+item.s.segment:'Entire POG')+' · '+U.type(item.g.kind)+' · '+(item.g.month||'Date unknown')+' · '+U.mapLabel(item.g,ts)+(item.estimated?' · Estimated segment':''):'Tap a segment · Hold to select the entire POG';paint()}
+  function pick(e,whole){if(!mapping)return;const b=canvas.getBoundingClientRect();let x=(e.clientX-b.left)/b.width,y=(e.clientY-b.top)/b.height;if(flipped){x=1-x;y=1-y}x=mapping.r[0]+x*base.width/mapping.scale;y=mapping.r[1]+y*base.height/mapping.scale;
+   const hits=U.pointTargets(ts,x,y),seen=new Set();selectionOptions=[];for(const t of hits){const sh=whole||monthly||!t.exact?null:t.s,k=t.g.id+'|'+(sh?.segment||'whole');if(seen.has(k))continue;seen.add(k);selectionOptions.push({...t,s:sh})}
+   select.replaceChildren();for(const [i,t] of selectionOptions.entries())select.append(new Option(t.g.code+' · '+U.type(t.g.kind)+' · '+(t.g.month||'Date unknown')+' · '+(t.s?t.s.segment:'Entire POG'),String(i)));select.hidden=selectionOptions.length<2;choose(selectionOptions[0]||null)
+  }
+  select.onchange=()=>choose(selectionOptions[+select.value]);
+  host.addEventListener('contextmenu',e=>e.preventDefault());host.addEventListener('dblclick',()=>g.in());
+  host.addEventListener('pointerdown',e=>{if(down){down.cancel=true;clearTimeout(hold);return}down={id:e.pointerId,x:e.clientX,y:e.clientY,cancel:false,held:false};hold=setTimeout(()=>{if(down&&!down.cancel){down.held=true;pick({clientX:down.x,clientY:down.y},true)}},550)});
+  host.addEventListener('pointermove',e=>{if(down&&e.pointerId===down.id&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>10){down.cancel=true;clearTimeout(hold)}});
+  for(const type of ['pointercancel','lostpointercapture'])host.addEventListener(type,e=>{if(down?.id===e.pointerId){down=null;clearTimeout(hold)}});
+  host.addEventListener('pointerup',e=>{if(down?.id===e.pointerId){clearTimeout(hold);if(!down.cancel&&!down.held)pick(e,false);down=null}});
+  redrawMap=paint;status(monthly?'Highlighted POGs · Red overdue · Green completed · Other colors outstanding':'Tap a segment or hold to select the entire POG.');desc.textContent='Opening map…';
+  let doc;try{doc=await a.mapDoc();mapping=await PogPlacementPicker.raster(doc,1,a.index.crop,base);if(disposed||sequence!==renderId)return;canvas.width=base.width;canvas.height=base.height;selection=null;choose(null);if(!ts.length)desc.textContent='No mapped POGs in this view.';g.reset()}catch(e){if(sequence===renderId)desc.textContent='Unable to open floorplan. Try importing it again.'}finally{if(doc)await doc.destroy()}
+ }
+ async function showDiagram(group,segment,back){
+  const pages=segment?segment.pages:group.pages;let i=0,whole=false,task=0,currentDoc=null;
+  screen('diagram',group.code+' · '+U.type(group.kind));status(group.name+' · '+(group.month||'Date not listed'));
+  const desc=make('div','ut-note'),host=make('div','ut-view'),canvas=make('canvas');host.append(canvas);body.append(desc,host);
+  const {g,tools}=viewTools(host,canvas),prev=btn('‹',()=>open(i-1)),next=btn('›',()=>open(i+1)),pageBtn=btn('Page',()=>{whole=!whole;open(i)}),nav=make('div','ut-tools'),choose=make('select');choose.setAttribute('aria-label','Choose segment');
+  for(const [j,d] of pages.entries())choose.append(new Option((d.segment?'Segment '+d.segment:'Page '+d.page)+' · PDF p. '+d.page,String(j)));
+  choose.onchange=()=>open(+choose.value);nav.append(prev,choose,next);tools.append(pageBtn);body.append(nav,tools,btn('Back',back));
+  const cleanup= viewCleanup;viewCleanup=()=>{cleanup();++task;if(currentDoc){void currentDoc.destroy().catch(()=>{});currentDoc=null}};
+  let down=null;host.addEventListener('pointerdown',e=>{if(down){down=null;return}const b=canvas.getBoundingClientRect();if(b.width<=host.clientWidth+3)down={x:e.clientX,y:e.clientY,id:e.pointerId}});
+  host.addEventListener('pointerup',e=>{if(down?.id===e.pointerId){const dx=e.clientX-down.x,dy=e.clientY-down.y;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.4)open(i+(dx<0?1:-1));down=null}});host.addEventListener('pointercancel',()=>down=null);
+  async function open(n){if(n<0||n>=pages.length||disposed)return;i=n;const token=++task,d=pages[n];prev.disabled=n===0;next.disabled=n===pages.length-1;choose.value=String(n);pageBtn.textContent=whole?'Diagram':'Page';desc.textContent=(d.segment?'Segment '+d.segment:'PDF page '+d.page)+' · '+(n+1)+' of '+pages.length+' diagram pages · Loading…';
+   if(currentDoc){void currentDoc.destroy().catch(()=>{});currentDoc=null}
+   let doc,temp=make('canvas');try{doc=await a.segmentDoc(d);if(disposed||token!==task||mode!=='diagram'){await doc.destroy();return}currentDoc=doc;let crop=d.crop;if(whole){const p=await doc.getPage(d.page),v=p.getViewport({scale:1});crop=[0,0,v.width,v.height];p.cleanup()}
+    await PogPlacementPicker.raster(doc,d.page,crop,temp);if(disposed||token!==task||mode!=='diagram')return;canvas.width=temp.width;canvas.height=temp.height;canvas.getContext('2d',{alpha:false}).drawImage(temp,0,0);g.reset();desc.textContent=(d.segment?'Segment '+d.segment:'PDF page '+d.page)+' · '+(n+1)+' of '+pages.length+' diagram pages';
+   }catch(e){if(token===task&&mode==='diagram')desc.textContent='Unable to open diagram. Reimport the matching PDF.'}finally{temp.width=temp.height=1;if(doc&&currentDoc===doc){currentDoc=null;try{await doc.destroy()}catch{}}}
+  }void open(0)
+ }
+ timer=setInterval(()=>{if(month&&!document.hidden&&!editing)void refresh()},15000);
+ if(a.mode==='map'){mapReturn='home';void showMap(false)}else showMonths();return {dispose};
+}
+root.PogUtilityUI={mount};
+})(globalThis);

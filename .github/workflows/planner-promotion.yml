@@ -1,0 +1,22 @@
+name: Activate approved upcoming planner
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: pog-finder-pages
+  cancel-in-progress: false
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate and activate exactly the approved release PDF
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          command -v pdfinfo || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+          python3 game/promote-planner.py

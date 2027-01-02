@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://sypbbocvdbqjkzdpbdty.supabase.co; base-uri 'none'; form-action 'none'"><title>POG Finder · Placement review</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://sypbbocvdbqjkzdpbdty.supabase.co; base-uri 'none'; form-action 'none'"><title>POG Finder · Placement review</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#090d19;color:#f6f8ff;font:16px system-ui,sans-serif}main{max-width:920px;margin:auto;padding:20px 16px 60px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #3c4662;padding-bottom:14px;margin-bottom:20px}h1{font-size:23px;margin:0;color:#69e5da}h2{font-size:18px;margin-top:0}small,.muted{color:#aab7ca}section,article{background:#151b2d;border:1px solid #343e59;border-radius:12px;padding:16px;margin:12px 0}button,input,select{background:#252b41;color:#f6f8ff;border:1px solid #4e5a75;border-radius:8px;padding:10px;font:inherit;min-height:44px}button{cursor:pointer;font-weight:700}button:disabled{opacity:.45;cursor:default}button.primary{background:#2ce6ce;color:#07151a;border-color:#2ce6ce}button.danger{color:#ff9ca9;border-color:#a9576d}button[aria-pressed=true]{border-color:#2ce6ce;color:#2ce6ce}input,select{width:100%;min-width:0}label{display:grid;gap:5px;margin:10px 0}.remember{display:flex;align-items:center;gap:9px}.remember input{width:20px;height:20px;min-height:0;accent-color:#2ce6ce;flex:none}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row>*{flex:1}.row button{flex:0 1 auto}.meta{font-size:14px;color:#aab7ca;line-height:1.5}article h3{margin:0 0 8px;font-size:18px}.status{white-space:pre-wrap;min-height:20px;color:#74dfd4}a{color:#74dfd4}dialog{border:1px solid #485471;border-radius:12px;background:#151b2d;color:#fff;width:min(95vw,530px);max-height:90vh;overflow:auto}dialog::backdrop{background:#000b}[hidden]{display:none!important}#count{color:#2ce6ce}#entries{margin-top:16px}#reset-preview{color:#ffd478}
 </style></head><body><main>
@@ -8,6 +8,7 @@
 <section id="login"><h2>Administrator sign-in</h2><p class="muted">Only the email authorized by Brennan can review requests. Associates do not need an account.</p>
 <form id="auth-form"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Password<input id="password" type="password" autocomplete="current-password" minlength="12" required></label><label class="remember"><input id="remember" type="checkbox" checked>Keep me signed in on this device</label><div class="row"><button class="primary" type="submit">Sign in</button><button id="signup" type="button">Set up account</button></div></form><p class="meta">First visit? Set up the account with your authorized email and a strong password, confirm your email, then sign in here.</p></section>
 <div id="dashboard" hidden>
+<section><h2>Planner activation</h2><p id="planner-state">Check for uploaded nextplanner.pdf.</p><div class="row"><button id="planner-check">Check planner files</button><button id="planner-activate" class="danger" hidden>Approve activation</button></div><small>Archives the current planner and promotes the approved upcoming PDF. The publishing workflow checks for approvals every 15 minutes; devices then check for updates.</small></section>
 <section><h2>Pending requests: <span id="count">0</span></h2><div class="row"><button id="pending" aria-pressed="true">Pending</button><button id="approved" aria-pressed="false">Approved</button><button id="archive" aria-pressed="false">History</button><button id="reload">Refresh</button></div></section>
 <section id="reset" hidden><h2>Clear associate placements for a reset</h2><p class="meta">Select an aisle, POG, or exact segment. Only approved associate-made placements in the selected scope will be retired; official PDF locations and unrelated placements are unchanged.</p><div class="row"><label>Aisle<select id="aisle"></select></label><label>POG<select id="code"></select></label><label>Segment<select id="segment"></select></label></div><p id="reset-preview"></p><button id="bulk" class="danger" disabled>Clear selected placements</button></section>
 <div id="entries"></div></div>
@@ -49,6 +50,27 @@ async function getToken(force=false){
  try{return await task.promise}finally{if(refreshTask===task)refreshTask=null}
 }
 function revealDashboard(){show('login',false);show('dashboard',true);show('logout',true)}
+
+
+let plannerCandidate=null;
+async function plannerCheck(){
+ plannerCandidate=null;show('planner-activate',false);
+ if(!session)return;
+ try{const t=await getToken();const response=await fetch('planograms/manifest.json?v='+Date.now(),{cache:'no-store'});if(!response.ok)throw Error('Manifest unavailable');
+ const f=(await response.json()).files,n=f?.nextplanner,p=f?.planner;if(!n){$('planner-state').textContent='No upcoming planner is published.';return}
+ if(!Number.isSafeInteger(n.asset_id)||!Number.isSafeInteger(p?.asset_id)||!(/^[0-9a-f]{64}$/).test(n.sha256))throw Error('Invalid release metadata');
+ const existing=await C.api(C.BASE+'/rest/v1/pog_planner_promotions?next_asset_id=eq.'+n.asset_id+'&select=next_asset_id',{},t);
+ if(!session||token!==t)return;if(existing.length){$('planner-state').textContent='Activation approved; waiting for GitHub publication.';return}
+ plannerCandidate={next_asset_id:n.asset_id,current_asset_id:p.asset_id,next_sha256:n.sha256};$('planner-state').textContent='Upcoming planner ready · '+Math.round(n.size/1048576)+' MB';show('planner-activate',true);
+ }catch(e){$('planner-state').textContent='Cannot check planner files: '+e.message;failSession(e)}
+}
+$('planner-check').onclick=()=>void plannerCheck();
+$('planner-activate').onclick=async()=>{if(busy||!plannerCandidate||!session)return;const wanted=JSON.stringify(plannerCandidate);
+ if(!confirm('Activate this upcoming planner for EVERYONE? The current planner will be archived and the approved nextplanner.pdf will become planner.pdf.'))return;
+ setBusy(true);try{await plannerCheck();if(JSON.stringify(plannerCandidate)!==wanted)throw Error('Planner changed. Check again before approving.');const t=await getToken();
+ await C.api(C.BASE+'/rest/v1/pog_planner_promotions',{method:'POST',body:wanted},t);
+ $('planner-state').textContent='Activation approved. Waiting for GitHub publication.';plannerCandidate=null;show('planner-activate',false);
+ }catch(e){if(!failSession(e))$('planner-state').textContent=e.message;}finally{setBusy(false)}};
 
 const fields=[['sku','New SKU (optional)'],['anchor_sku','Existing item SKU'],['anchor_upc','Existing item UPC'],['anchor_name','Existing item name'],['code','POG code'],['kind','Type (inline or planner)'],['dbkey','Planogram identifier'],['segment','Segment (e.g. 1 of 4)'],['location','Location number'],['month','Planogram date'],['aisle','Aisle (optional)'],['fixture','Fixture (optional)'],['map_date','Floorplan date (YYYY-MM-DD)']];
 function el(tag,text,cls){const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n}

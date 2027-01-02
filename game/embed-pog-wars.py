@@ -189,4 +189,6 @@ assert 'Universal v1.44' in html
 old='function animation(now){drawFrame(now);requestAnimationFrame(animation)}'
 assert html.count(old)==1
 html=html.replace(old,'function animation(now){if(!warsOpen)drawFrame(now);requestAnimationFrame(animation)}',1)
+import runpy
+html=runpy.run_path(str(root/'utility-embed.py'))['upgrade_utility'](html,root)
 dest.parent.mkdir(parents=True,exist_ok=True);dest.write_text(html,encoding='utf-8')

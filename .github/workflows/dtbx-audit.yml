@@ -1,0 +1,19 @@
+name: Audit wrapped DTBX label
+on:
+  push:
+    branches: [pog-dtbx-audit]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify store map labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/pog
+          gh release download planograms --pattern inline.pdf --pattern planner.pdf --pattern floorplan.pdf --pattern aisle-profile-1518.json --dir /tmp/pog
+          python3 game/embed-pog-wars.py index.html /tmp/pog-app.html
+          POG_AUDIT_HTML=/tmp/pog-app.html node game/coverage-audit.cjs /tmp/pog/floorplan.pdf /tmp/pog/aisle-profile-1518.json /tmp/pog/inline.pdf /tmp/pog/planner.pdf

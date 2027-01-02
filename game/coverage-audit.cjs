@@ -2,7 +2,7 @@
    map geometry. Report only POG-level metadata, never product rows or UPCs. */
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),vm=require('node:vm'),{pathToFileURL}=require('node:url');
 const core=require('./floorplan-core.js'),U=require('./utility-core.js');
-const requested=['DPFF','DFHH','DNNF','DPDF','CPAN','LBIR','LPLA','LBUG','LREP','ZDSC','CFRN'];
+const requested=['DPFF','DFHH','DNNF','DPDF','CPAN','LBIR','LPLA','LBUG','LREP','ZDSC','CFRN','DTBX'];
 (async()=>{
  const [mapPath,profilePath,inlinePath,plannerPath,nextPath]=process.argv.slice(2),html=fs.readFileSync(process.env.POG_AUDIT_HTML||path.join(__dirname,'../index.html'),'utf8'),tmp=fs.mkdtempSync(path.join(os.tmpdir(),'pog-audit-'));
  let doc;try{
@@ -17,7 +17,11 @@ const requested=['DPFF','DFHH','DNNF','DPDF','CPAN','LBIR','LPLA','LBUG','LREP',
   const parser=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).find(s=>s.includes('global.Pog='));
   const ctx=vm.createContext({console,Map,Set});vm.runInContext(parser.slice(0,parser.indexOf('/* Offline scanline decoder')),ctx);
   const Pog=ctx.Pog;doc=await open(mapPath);const p=await doc.getPage(1),t=await p.getTextContent(),v=p.getViewport({scale:1}),g=core.geometry(t.items,await p.getOperatorList(),pdf.OPS,v);
-  const index=core.build(g,JSON.parse(fs.readFileSync(profilePath,'utf8')));await doc.destroy();doc=null;
+  for(const l of g.labels.filter(l=>/^DTB\b|^DTB$|^DTB\s|^DTBX/.test(l.text))){
+ const r=g.rects.filter(q=>l.mid[0]>=q.r[0]-.4&&l.mid[0]<=q.r[2]+.4&&l.mid[1]>=q.r[1]-.4&&l.mid[1]<=q.r[3]+.4).at(-1)?.r;
+ console.log('DTBX RAW '+JSON.stringify({l,r,neighbors:r?g.labels.filter(a=>a.mid[0]>=r[0]-.4&&a.mid[0]<=r[2]+.4&&a.mid[1]>=r[1]-.4&&a.mid[1]<=r[3]+.4):[]}));
+ }
+ const index=core.build(g,JSON.parse(fs.readFileSync(profilePath,'utf8')));await doc.destroy();doc=null;
   const raw=new Map(),rows=[],headers=[];for(const [kind,filename] of [['inline',inlinePath],['planner',plannerPath],['nextplanner',nextPath]]){
    if(!filename||!fs.existsSync(filename))continue;
    doc=await open(filename);let overview=null;

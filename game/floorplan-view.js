@@ -63,6 +63,15 @@ function gestures(host,canvas,flipped=false){
  let zoom=1,fit=1,dx=0,dy=0,points=new Map(),previous=null;
  function redraw(){const w=canvas.width*fit*zoom,h=canvas.height*fit*zoom;const maxX=Math.max(0,(w-host.clientWidth)/2),maxY=Math.max(0,(h-host.clientHeight)/2);dx=Math.max(-maxX,Math.min(maxX,dx));dy=Math.max(-maxY,Math.min(maxY,dy));canvas.style.transform='translate(-50%,-50%) translate('+dx+'px,'+dy+'px) scale('+fit*zoom+') rotate('+(flipped?180:0)+'deg)';}
  function reset(){fit=Math.min(host.clientWidth/canvas.width,host.clientHeight/canvas.height);if(!(fit>0))return;zoom=1;dx=dy=0;points.clear();previous=null;redraw();}
+ // A resize can be caused by a selection label or a new product detail strip.
+ // Preserve the scale and the map point at the centre instead of resetting.
+ function snapshot(){return {zoom,scale:fit*zoom,dx,dy}}
+ function restore(saved){
+  const next=Math.min(host.clientWidth/canvas.width,host.clientHeight/canvas.height);if(!(next>0))return;
+  fit=next;zoom=saved.zoom>1?Math.max(1,Math.min(10,saved.scale/fit)):1;
+  const ratio=saved.scale>0?fit*zoom/saved.scale:1;dx=saved.dx*ratio;dy=saved.dy*ratio;redraw();
+ }
+ function refit(){restore(snapshot())}
  function change(f,x=host.clientWidth/2,y=host.clientHeight/2){const z=Math.max(1,Math.min(10,zoom*f)),ratio=z/zoom;dx=(dx-(x-host.clientWidth/2))*ratio+x-host.clientWidth/2;dy=(dy-(y-host.clientHeight/2))*ratio+y-host.clientHeight/2;zoom=z;redraw();}
  function state(){const a=[...points.values()];if(!a.length)return null;return a.length===1?{x:a[0][0],y:a[0][1],d:0}:{x:(a[0][0]+a[1][0])/2,y:(a[0][1]+a[1][1])/2,d:Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])};}
  host.addEventListener('pointerdown',e=>{if(points.size>=2)return;host.setPointerCapture(e.pointerId);points.set(e.pointerId,[e.clientX,e.clientY]);previous=state();});
@@ -72,7 +81,7 @@ function gestures(host,canvas,flipped=false){
  // Rotate the entire rendered PDF and spotlight as a unit. Keep the same map
  // point at the centre of the viewport (including after panning while zoomed).
  function flip(){flipped=!flipped;dx=-dx;dy=-dy;points.clear();previous=null;redraw();return flipped;}
- return {reset,in:()=>change(1.4),out:()=>change(1/1.4),flip};
+ return {reset,refit,snapshot,restore,in:()=>change(1.4),out:()=>change(1/1.4),flip};
 }
 root.PogFloorplanView={render,gestures,stop};
 })(globalThis);

@@ -95,13 +95,13 @@ function mount(node,a){
   const g=PogFloorplanView.gestures(host,canvas,flipMap&&flipped),tools=make('div','ut-tools');
   tools.append(btn('−',g.out),btn('Fit',g.reset),btn('+',g.in));
   if(flipMap){const b=btn('Flip',()=>{flipped=g.flip();b.setAttribute('aria-pressed',String(flipped));a.onFlip?.(flipped)});b.setAttribute('aria-pressed',String(flipped));tools.append(b)}
-  const ro=new ResizeObserver(()=>g.reset());ro.observe(host);viewCleanup=()=>ro.disconnect();return {g,tools}
+  const ro=new ResizeObserver(()=>g.refit());ro.observe(host);viewCleanup=()=>ro.disconnect();return {g,tools}
  }
- async function showMap(monthly=false){
+ async function showMap(monthly=false,resume=null){
   screen('map',monthly?U.monthLabel(month)+' · Floorplan':'View floorplan');if(!a.index||!a.mapDoc){status('Download or import a floorplan first.');body.append(btn('Back',monthly?showList:()=>{dispose();a.close()}));return}
   const sequence=renderId,groupsOnMap=monthly?chosenGroups():groups,ts=allTargets.filter(t=>groupsOnMap.includes(t.g));
   const desc=make('div','ut-note'),select=make('select'),host=make('div','ut-view'),canvas=make('canvas'),base=make('canvas');host.append(canvas);select.hidden=true;select.setAttribute('aria-label','Choose POG revision');body.append(desc,select,host);
-  const {g,tools}=viewTools(host,canvas,true),back=btn('Back',monthly?showList:()=>{dispose();a.close()}),confirm=btn('Confirm',()=>{if(!selection)return;const {g,s}=selection;showDiagram(g,s,()=>showMap(monthly))},'ut-primary');confirm.disabled=true;body.append(tools);const actions=make('div','ut-tools');actions.append(back,confirm);body.append(actions);
+  const {g,tools}=viewTools(host,canvas,true),back=btn('Back',monthly?showList:()=>{dispose();a.close()}),confirm=btn('Confirm',()=>{if(!selection)return;const item=selection,returnView={camera:g.snapshot(),item,options:[...selectionOptions]};showDiagram(item.g,item.s,()=>showMap(monthly,returnView))},'ut-primary');confirm.disabled=true;body.append(tools);const actions=make('div','ut-tools');actions.append(back,confirm);body.append(actions);
   let mapping,down=null,hold=0;const footprints=monthly?groupsOnMap.flatMap(g=>U.fullBounds(g,a.index).map(r=>({g,s:null,r,exact:false,estimated:false}))):[];
   const oldCleanup=viewCleanup;viewCleanup=()=>{oldCleanup();clearTimeout(hold)};
   const paint=()=>{if(!mapping||disposed||sequence!==renderId)return;const ctx=canvas.getContext('2d',{alpha:false});ctx.drawImage(base,0,0);ctx.fillStyle='rgba(8,11,22,.54)';ctx.fillRect(0,0,base.width,base.height);
@@ -117,18 +117,57 @@ function mount(node,a){
    select.replaceChildren();for(const [i,t] of selectionOptions.entries())select.append(new Option(U.selectionLabel(t.g)+' · '+(t.s?t.s.segment:'Entire POG'),String(i)));select.hidden=selectionOptions.length<2;choose(selectionOptions[0]||null)
   }
   select.onchange=()=>choose(selectionOptions[+select.value]);
+  function restoreSelection(){
+   selectionOptions=resume?.options||[];select.replaceChildren();
+   for(const [i,t] of selectionOptions.entries())select.append(new Option(U.selectionLabel(t.g)+' · '+(t.s?t.s.segment:'Entire POG'),String(i)));
+   select.hidden=selectionOptions.length<2;
+   if(resume?.item){const j=selectionOptions.indexOf(resume.item);select.value=String(Math.max(0,j))}
+   choose(resume?.item||null);
+  }
   host.addEventListener('contextmenu',e=>e.preventDefault());host.addEventListener('dblclick',()=>g.in());
   host.addEventListener('pointerdown',e=>{if(down){down.cancel=true;clearTimeout(hold);return}down={id:e.pointerId,x:e.clientX,y:e.clientY,cancel:false,held:false};hold=setTimeout(()=>{if(down&&!down.cancel){down.held=true;pick({clientX:down.x,clientY:down.y},true)}},550)});
   host.addEventListener('pointermove',e=>{if(down&&e.pointerId===down.id&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>10){down.cancel=true;clearTimeout(hold)}});
   for(const type of ['pointercancel','lostpointercapture'])host.addEventListener(type,e=>{if(down?.id===e.pointerId){down=null;clearTimeout(hold)}});
   host.addEventListener('pointerup',e=>{if(down?.id===e.pointerId){clearTimeout(hold);if(!down.cancel&&!down.held)pick(e,false);down=null}});
   redrawMap=paint;status(monthly?'Glow: reset segments · Thin outline: full POG for partial resets · Red overdue · Green completed':'Tap a segment or hold to select the entire POG.');desc.textContent='Opening map…';
-  let doc;try{doc=await a.mapDoc();mapping=await PogPlacementPicker.raster(doc,1,a.index.crop,base);if(disposed||sequence!==renderId)return;canvas.width=base.width;canvas.height=base.height;selection=null;choose(null);if(!ts.length)desc.textContent='No mapped POGs in this view.';g.reset()}catch(e){if(sequence===renderId)desc.textContent='Unable to open floorplan. Try importing it again.'}finally{if(doc)await doc.destroy()}
+  let doc;try{doc=await a.mapDoc();mapping=await PogPlacementPicker.raster(doc,1,a.index.crop,base);if(disposed||sequence!==renderId)return;canvas.width=base.width;canvas.height=base.height;restoreSelection();if(!ts.length)desc.textContent='No mapped POGs in this view.';if(resume?.camera)g.restore(resume.camera);else g.reset()}catch(e){if(sequence===renderId)desc.textContent='Unable to open floorplan. Try importing it again.'}finally{if(doc)await doc.destroy()}
  }
  async function showDiagram(group,segment,back){
   const pages=segment?segment.pages:group.pages;let i=0,whole=false,task=0,currentDoc=null;
   screen('diagram',group.code+' · '+U.type(group.kind));status(group.name+' · '+(group.month||'Date not listed')+(U.coverageLabel(group)?' · '+U.coverageLabel(group):''));
-  const desc=make('div','ut-note'),host=make('div','ut-view'),canvas=make('canvas');host.append(canvas);body.append(desc,host);
+  const desc=make('div','ut-note'),host=make('div','ut-view'),canvas=make('canvas'),base=make('canvas');host.append(canvas);
+  const product=make('div','ut-product'),productName=make('strong'),productMeta=make('small'),productChoices=make('select'),clearProduct=btn('×',()=>selectProduct(null));clearProduct.setAttribute('aria-label','Clear selected product');productChoices.setAttribute('aria-label','Choose product at this location');productChoices.hidden=true;
+  const info=make('div','ut-product-info');info.setAttribute('role','status');info.append(productName,productMeta,productChoices);product.append(info,clearProduct);product.hidden=true;body.append(desc,host,product);
+  let mapping=null,items=[],picked=null,mark=null,frame=0,lastFrame=0,choices=[],ready=false;
+  const P=PogPlacementPicker;
+  function label(d,n){return (d.segment?'Segment '+d.segment:'PDF page '+d.page)+' · '+(n+1)+' of '+pages.length+' diagram pages'}
+  function draw(ms=performance.now()){
+   if(!mapping||disposed)return;const ctx=canvas.getContext('2d',{alpha:false});ctx.drawImage(base,0,0);
+   if(mark){ctx.fillStyle='rgba(8,11,22,.23)';ctx.fillRect(0,0,canvas.width,canvas.height);
+    const r=C.rect(mark),b=[(r[0]-mapping.r[0])*mapping.scale,(r[1]-mapping.r[1])*mapping.scale,(r[2]-mapping.r[0])*mapping.scale,(r[3]-mapping.r[1])*mapping.scale];
+    P.spotlight(ctx,base,b,ms)}
+  }
+  function stopMotion(){if(frame)cancelAnimationFrame(frame);frame=0}
+  function animate(ms){frame=0;if(disposed||mode!=='diagram'||!mark)return;if(ms-lastFrame>=35){lastFrame=ms;draw(ms)}frame=requestAnimationFrame(animate)}
+  function selectProduct(h,box=null,options=[]){
+   stopMotion();picked=h;mark=box;choices=options;product.hidden=!h;productChoices.replaceChildren();
+   if(h){productName.textContent=h.name||'Indexed product';productMeta.textContent='Location '+h.location+' · SKU '+h.sku+' · UPC '+h.upc;
+    if(options.length>1){for(const [j,o] of options.entries())productChoices.append(new Option(o.h.name+' · SKU '+o.h.sku,String(j)));productChoices.value=String(Math.max(0,options.findIndex(o=>o.h===h)))}
+   }
+   productChoices.hidden=options.length<2;draw();if(mark&&!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches)frame=requestAnimationFrame(animate)
+  }
+  productChoices.onchange=()=>{const o=choices[+productChoices.value];if(o)selectProduct(o.h,o.mark,choices)};
+  function hitProduct(e){
+   if(!ready||!mapping)return;const b=canvas.getBoundingClientRect();if(!b.width||!b.height)return;
+   const x=(e.clientX-b.left)/b.width,y=(e.clientY-b.top)/b.height;if(x<0||x>1||y<0||y>1)return;
+   const px=mapping.r[0]+x*canvas.width/mapping.scale,py=mapping.r[1]+y*canvas.height/mapping.scale;
+   const tolerance=Math.min(25,Math.max(7,30*canvas.width/b.width/mapping.scale)),best=P.nearestAnchor(items,px,py,tolerance);
+   if(!best){selectProduct(null);return}
+   // Conflicting rows at exactly the same printed marker must remain distinguishable.
+   const r=C.rect(best.mark),same=C.uniqueAnchors(items.filter(h=>h.marks.some(m=>C.rect(m).every((v,k)=>Math.abs(v-r[k])<.8))));
+   const options=same.map(h=>({h,mark:h.marks.find(m=>C.rect(m).every((v,k)=>Math.abs(v-r[k])<.8))}));
+   selectProduct(best.h,best.mark,options.length>1?options:[]);
+  }
   const {g,tools}=viewTools(host,canvas),prev=btn('‹',()=>open(i-1)),next=btn('›',()=>open(i+1)),pageBtn=btn('Page',()=>{whole=!whole;open(i)}),nav=make('div','ut-tools'),choose=make('select');choose.setAttribute('aria-label','Choose segment');
   for(const [j,d] of pages.entries())choose.append(new Option((d.segment?'Segment '+d.segment:'Page '+d.page)+' · PDF p. '+d.page,String(j)));
   choose.onchange=()=>open(+choose.value);nav.append(prev,choose,next);tools.append(pageBtn);
@@ -151,14 +190,42 @@ function mount(node,a){
    finally{if(exportDoc){const doc=exportDoc;exportDoc=null;try{await doc.destroy()}catch{}}exporting=false;if(exportActive)download.disabled=false}
   },'ut-primary');
   download.disabled=!downloads.length;actions.append(btn('Back',back),download);body.append(nav,tools,downloadStatus,actions);
-  const cleanup=viewCleanup;viewCleanup=()=>{cleanup();++task;exportActive=false;if(currentDoc){void currentDoc.destroy().catch(()=>{});currentDoc=null}if(exportDoc){void exportDoc.destroy().catch(()=>{});exportDoc=null}if(exportUrl){const url=exportUrl;setTimeout(()=>URL.revokeObjectURL(url),60000);exportUrl=null}};
-  let down=null;host.addEventListener('pointerdown',e=>{if(down){down=null;return}const b=canvas.getBoundingClientRect();if(b.width<=host.clientWidth+3)down={x:e.clientX,y:e.clientY,id:e.pointerId}});
-  host.addEventListener('pointerup',e=>{if(down?.id===e.pointerId){const dx=e.clientX-down.x,dy=e.clientY-down.y;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.4)open(i+(dx<0?1:-1));down=null}});host.addEventListener('pointercancel',()=>down=null);
-  async function open(n){if(n<0||n>=pages.length||disposed)return;i=n;const token=++task,d=pages[n];prev.disabled=n===0;next.disabled=n===pages.length-1;choose.value=String(n);pageBtn.textContent=whole?'Diagram':'Page';desc.textContent=(d.segment?'Segment '+d.segment:'PDF page '+d.page)+' · '+(n+1)+' of '+pages.length+' diagram pages · Loading…';
+  const cleanup=viewCleanup;viewCleanup=()=>{cleanup();stopMotion();base.width=base.height=1;++task;exportActive=false;if(currentDoc){void currentDoc.destroy().catch(()=>{});currentDoc=null}if(exportDoc){void exportDoc.destroy().catch(()=>{});exportDoc=null}if(exportUrl){const url=exportUrl;setTimeout(()=>URL.revokeObjectURL(url),60000);exportUrl=null}};
+  // A tap is distinct from panning, pinching or swiping to another page.
+  let down=null;host.addEventListener('pointerdown',e=>{if(down){down.cancel=true;return}const b=canvas.getBoundingClientRect();down={x:e.clientX,y:e.clientY,id:e.pointerId,cancel:false,swipe:b.width<=host.clientWidth+3&&b.height<=host.clientHeight+3}});
+  host.addEventListener('pointermove',e=>{if(down?.id===e.pointerId&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>10)down.moved=true});
+  host.addEventListener('pointerup',e=>{if(down?.id!==e.pointerId)return;const d=down;down=null;if(d.cancel)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;if(d.swipe&&Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.4)open(i+(dx<0?1:-1));else if(!d.moved&&Math.hypot(dx,dy)<=10)hitProduct(e)});
+  for(const event of ['pointercancel','lostpointercapture'])host.addEventListener(event,e=>{if(down?.id===e.pointerId)down=null});
+  async function open(n){
+   if(n<0||n>=pages.length||disposed)return;i=n;const token=++task,d=pages[n];ready=false;selectProduct(null);items=[];mapping=null;
+   prev.disabled=n===0;next.disabled=n===pages.length-1;choose.value=String(n);pageBtn.textContent=whole?'Diagram':'Page';desc.textContent=label(d,n)+' · Loading…';
    if(currentDoc){void currentDoc.destroy().catch(()=>{});currentDoc=null}
-   let doc,temp=make('canvas');try{doc=await a.segmentDoc(d);if(disposed||token!==task||mode!=='diagram'){await doc.destroy();return}currentDoc=doc;let crop=d.crop;if(whole){const p=await doc.getPage(d.page),v=p.getViewport({scale:1});crop=[0,0,v.width,v.height];p.cleanup()}
-    await PogPlacementPicker.raster(doc,d.page,crop,temp);if(disposed||token!==task||mode!=='diagram')return;canvas.width=temp.width;canvas.height=temp.height;canvas.getContext('2d',{alpha:false}).drawImage(temp,0,0);g.reset();desc.textContent=(d.segment?'Segment '+d.segment:'PDF page '+d.page)+' · '+(n+1)+' of '+pages.length+' diagram pages';
-   }catch(e){if(token===task&&mode==='diagram')desc.textContent='Unable to open diagram. Reimport the matching PDF.'}finally{temp.width=temp.height=1;if(doc&&currentDoc===doc){currentDoc=null;try{await doc.destroy()}catch{}}}
+   let doc,temp=make('canvas'),comparison=make('canvas');
+   const active=()=>!disposed&&token===task&&mode==='diagram';
+   try{
+    doc=await a.segmentDoc(d);if(!active()){await doc.destroy();return}currentDoc=doc;
+    const diagram=await P.raster(doc,d.page,d.crop,temp,true);if(!active())return;
+    const related=C.segmentPages(group.pages,d),signature=related.length>1?await P.fingerprint(temp):null;
+    if(!active())return;
+    let displayed=diagram;
+    if(whole){const p=await doc.getPage(d.page),v=p.getViewport({scale:1});p.cleanup();displayed=await P.raster(doc,d.page,[0,0,v.width,v.height],temp)}
+    if(!active())return;mapping=displayed;base.width=temp.width;base.height=temp.height;base.getContext('2d',{alpha:false}).drawImage(temp,0,0);canvas.width=base.width;canvas.height=base.height;draw();g.reset();
+    desc.textContent=label(d,n)+' · Reading product locations…';
+    // Merge rows only from pages of the same revision whose cropped diagram is
+    // pixel-identical. Repeated table pages can carry different item numbers.
+    try{
+     let rows=a.anchors?await a.anchors(d):C.anchors(a.descriptors,d);
+     if(signature&&a.anchors)for(const other of related){if(!active())return;if(C.descriptorKey(other)===C.descriptorKey(d))continue;
+      try{const extra=await a.anchors(other);if(!extra.length)continue;await P.raster(doc,other.page,other.crop,comparison);
+       if(await P.fingerprint(comparison)===signature)rows=[...rows,...extra];
+      }catch(e){if(!active())return;/* Keep the verified current-page rows. */}
+     }
+     if(!active())return;
+     items=C.uniqueAnchors(C.completeLocationAnchors(C.restoreStackedLocations(rows,diagram.stacks)));
+     ready=true;desc.textContent=label(d,n)+(items.length?' · Tap a product or location number':' · No indexed item locations on this page');
+    }catch(e){if(active()){ready=true;desc.textContent=label(d,n)+' · Item locations unavailable'}}
+   }catch(e){if(active())desc.textContent='Unable to open diagram. Reimport the matching PDF.'}
+   finally{temp.width=temp.height=comparison.width=comparison.height=1;if(doc&&currentDoc===doc){currentDoc=null;try{await doc.destroy()}catch{}}}
   }void open(0)
  }
  timer=setInterval(()=>{if(month&&!document.hidden&&!editing)void refresh()},15000);

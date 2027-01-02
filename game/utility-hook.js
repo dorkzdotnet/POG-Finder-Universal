@@ -5,7 +5,7 @@ function utilityOpen(mode){
  if(mode==='map'&&!floorRecord?.file){notice('Floorplan needed','Import or download the store floorplan in Settings.');return}
  const descriptors=['inline','planner','nextplanner'].flatMap(kind=>(state[kind]?.hits||[]).map(h=>({...h,kind})));
  modal('utility-modal',true);
- utilitySession=PogUtilityUI.mount($('utility-root'),{mode,index:floorRecord?.index,descriptors,mapDoc:floorRecord?.file?()=>openPdf(floorRecord.file):null,segmentDoc:d=>{if(!state[d.kind]?.file)throw Error('Import the PDF to view this diagram.');return openPdf(state[d.kind].file)},flipped:prefs.floorFlipped===true,onFlip:v=>{prefs.floorFlipped=v;savePrefs();if(($('floor-flip').getAttribute('aria-pressed')==='true')!==v){floorGestures.flip();$('floor-flip').setAttribute('aria-pressed',String(v));}},close:()=>modal('utility-modal',false)});
+ utilitySession=PogUtilityUI.mount($('utility-root'),{mode,index:floorRecord?.index,descriptors,anchors:d=>Promise.resolve(PogPlacement.anchors(descriptors,d)),mapDoc:floorRecord?.file?()=>openPdf(floorRecord.file):null,segmentDoc:d=>{if(!state[d.kind]?.file)throw Error('Import the PDF to view this diagram.');return openPdf(state[d.kind].file)},flipped:prefs.floorFlipped===true,onFlip:v=>{prefs.floorFlipped=v;savePrefs();if(($('floor-flip').getAttribute('aria-pressed')==='true')!==v){floorGestures.flip();$('floor-flip').setAttribute('aria-pressed',String(v));}},close:()=>modal('utility-modal',false)});
 }
 $('utility-map').onclick=()=>utilityOpen('map');
 $('utility-month').onclick=()=>utilityOpen('months');

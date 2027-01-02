@@ -25,6 +25,15 @@ function nearestAnchor(items,x,y,tolerance){
  all.sort((a,b)=>a.edge-b.edge||a.center-b.center);
  return all[0]||null;
 }
+function spotlight(ctx,base,b,ms){
+  const x=(b[0]+b[2])/2,y=(b[1]+b[3])/2,r=Math.max(9,Math.hypot(b[2]-b[0],b[3]-b[1])*.59),hue=(ms/28)%360,angle=ms/420;
+  // Restore the original brightness inside the selected slot, with a soft neon spill.
+  ctx.save();ctx.beginPath();ctx.arc(x,y,r*.98,0,Math.PI*2);ctx.clip();ctx.drawImage(base,0,0);ctx.restore();
+  const glow=ctx.createRadialGradient(x,y,r*.18,x,y,r*2.4);glow.addColorStop(0,'hsla('+hue+',100%,63%,0.24)');glow.addColorStop(.45,'hsla('+hue+',100%,57%,0.23)');glow.addColorStop(1,'hsla('+hue+',100%,52%,0)');ctx.fillStyle=glow;ctx.fillRect(x-r*2.4,y-r*2.4,r*4.8,r*4.8);
+  ctx.save();ctx.lineCap='round';ctx.shadowColor='hsl('+hue+',100%,60%)';ctx.shadowBlur=Math.max(8,r*.5);ctx.strokeStyle='hsl('+hue+',100%,66%)';ctx.lineWidth=Math.max(2.2,r*.095);ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.stroke();
+  ctx.shadowBlur=0;ctx.strokeStyle='rgba(255,255,255,.92)';ctx.lineWidth=Math.max(1.2,r*.035);ctx.beginPath();ctx.arc(x,y,r,angle,angle+1.3);ctx.arc(x,y,r,angle+Math.PI,angle+Math.PI+1.3);ctx.stroke();
+  ctx.lineWidth=Math.max(1.4,r*.055);ctx.strokeStyle='hsl('+((hue+60)%360)+',100%,77%)';ctx.beginPath();ctx.arc(x,y,r*1.18,-angle,-angle+.95);ctx.arc(x,y,r*1.18,-angle+Math.PI,-angle+Math.PI+.95);ctx.stroke();ctx.restore();
+ }
 function mount(node,a){
  node.replaceChildren();const div=document.createElement('div');div.className='pl-picker';node.append(div);
  // All external strings are assigned via textContent, never interpolated into HTML.
@@ -37,15 +46,6 @@ function mount(node,a){
  const g=PogFloorplanView.gestures(host,canvas,flipped);
  function point(b){const r=C.rect(b);return [(r[0]-mapping.r[0])*mapping.scale,(r[1]-mapping.r[1])*mapping.scale,(r[2]-mapping.r[0])*mapping.scale,(r[3]-mapping.r[1])*mapping.scale]}
  function stopMotion(){if(frame)cancelAnimationFrame(frame);frame=0}
- function spotlight(mark,ms){
-  const b=point(mark),x=(b[0]+b[2])/2,y=(b[1]+b[3])/2,r=Math.max(9,Math.hypot(b[2]-b[0],b[3]-b[1])*.59),hue=(ms/28)%360,angle=ms/420;
-  // Restore the original brightness inside the selected slot, with a soft neon spill.
-  ctx.save();ctx.beginPath();ctx.arc(x,y,r*.98,0,Math.PI*2);ctx.clip();ctx.drawImage(base,0,0);ctx.restore();
-  const glow=ctx.createRadialGradient(x,y,r*.18,x,y,r*2.4);glow.addColorStop(0,'hsla('+hue+',100%,63%,0.24)');glow.addColorStop(.45,'hsla('+hue+',100%,57%,0.23)');glow.addColorStop(1,'hsla('+hue+',100%,52%,0)');ctx.fillStyle=glow;ctx.fillRect(x-r*2.4,y-r*2.4,r*4.8,r*4.8);
-  ctx.save();ctx.lineCap='round';ctx.shadowColor='hsl('+hue+',100%,60%)';ctx.shadowBlur=Math.max(8,r*.5);ctx.strokeStyle='hsl('+hue+',100%,66%)';ctx.lineWidth=Math.max(2.2,r*.095);ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.stroke();
-  ctx.shadowBlur=0;ctx.strokeStyle='rgba(255,255,255,.92)';ctx.lineWidth=Math.max(1.2,r*.035);ctx.beginPath();ctx.arc(x,y,r,angle,angle+1.3);ctx.arc(x,y,r,angle+Math.PI,angle+Math.PI+1.3);ctx.stroke();
-  ctx.lineWidth=Math.max(1.4,r*.055);ctx.strokeStyle='hsl('+((hue+60)%360)+',100%,77%)';ctx.beginPath();ctx.arc(x,y,r*1.18,-angle,-angle+.95);ctx.arc(x,y,r*1.18,-angle+Math.PI,-angle+Math.PI+.95);ctx.stroke();ctx.restore();
- }
  function paint(ms=performance.now()){
   if(!mapping||!base.width||disposed)return;ctx.drawImage(base,0,0);
   if(stage==='map'){
@@ -65,7 +65,7 @@ function mount(node,a){
     ctx.shadowBlur=0;ctx.lineWidth=width;ctx.strokeRect(x,y,w,h);ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(1,width*.32);ctx.strokeRect(x,y,w,h);ctx.restore();
    }
   }else{
-   ctx.fillStyle='rgba(8,11,22,.21)';ctx.fillRect(0,0,canvas.width,canvas.height);if(selectedMark)spotlight(selectedMark,ms);
+   ctx.fillStyle='rgba(8,11,22,.21)';ctx.fillRect(0,0,canvas.width,canvas.height);if(selectedMark)spotlight(ctx,base,point(selectedMark),ms);
   }
  }
  function animate(ms){frame=0;if(disposed||stage!=='segment'||!selectedMark)return;if(ms-lastFrame>=30){lastFrame=ms;paint(ms)}frame=requestAnimationFrame(animate)}
@@ -156,5 +156,5 @@ function mount(node,a){
  const ro=new ResizeObserver(()=>{if(!disposed)g.reset()});ro.observe(host);
  const dispose=()=>{disposed=true;++seq;stopMotion();ro.disconnect()};sku.value=a.sku||'';void showMap();return {dispose};
 }
-root.PogPlacementPicker={mount,raster,fingerprint,nearestAnchor};
+root.PogPlacementPicker={mount,raster,fingerprint,nearestAnchor,spotlight};
 })(globalThis);
